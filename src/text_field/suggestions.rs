@@ -2,9 +2,10 @@
 use super::*;
 use crate::anchored::{Anchored, Placement, PopupState};
 use iced::keyboard::key::Named;
+use std::rc::Rc;
 
 pub(super) struct Suggestions<'a, Message> {
-    matches: Vec<String>,
+    matches: Rc<[String]>,
     rows: Option<Element<'a, Message>>,
 }
 
@@ -27,7 +28,7 @@ impl<Message> Suggestions<'_, Message> {
 pub(super) struct State {
     popup: PopupState,
     rows: Option<Tree>,
-    choices: Vec<String>,
+    choices: Rc<[String]>,
     query: String,
     focused: bool,
     composing: bool,
@@ -156,22 +157,26 @@ impl<'a, Message: Clone + 'a> TextField<'a, Message> {
         let fresh = options.rows.is_none();
         let handler = self.on_input.as_ref()?;
         let rows = options.rows.get_or_insert_with(|| {
-            let items = widget::Column::with_children(options.matches.iter().map(|value| {
-                let handler = handler.clone();
-                let value = value.clone();
-                crate::Button::new(
-                    self.typography
-                        .text(value.clone(), crate::TypeScale::BodyLarge)
-                        .width(Length::Fill),
-                )
-                .variant(crate::ButtonVariant::Text)
-                .radius(0.)
-                .padding([12, 16])
-                .palette(|theme| (Color::TRANSPARENT, theme.colors.on_surface))
-                .width(Length::Fill)
-                .on_press_with_maybe(Some(move || handler(value.clone())))
-                .into()
-            }));
+            let matches = options.matches.clone();
+            let handler = handler.clone();
+            let style = self.typography.style(crate::TypeScale::BodyLarge);
+            let items = crate::menu::choices::rows(
+                matches.len(),
+                (0..matches.len()).collect(),
+                &self.typography,
+                move |i| {
+                    let matches = matches.clone();
+                    let handler = handler.clone();
+                    crate::Button::new(style.text(matches[i].clone()).width(Length::Fill))
+                        .variant(crate::ButtonVariant::Text)
+                        .radius(0.)
+                        .padding([12, 16])
+                        .palette(|theme| (Color::TRANSPARENT, theme.colors.on_surface))
+                        .width(Length::Fill)
+                        .on_press_with_maybe(Some(move || handler(matches[i].clone())))
+                        .into()
+                },
+            );
             widget::container(widget::scrollable(items).width(Length::Fill))
                 .padding([8, 0])
                 .width(Length::Fill)

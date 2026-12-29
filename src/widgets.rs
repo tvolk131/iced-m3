@@ -25,7 +25,7 @@ pub enum Recipe {
 
 /// A view factory with an owned typography snapshot, a [`Recipe`] and a
 /// [`crate::TargetSize`]. [`Theme::widgets`] starts with baseline layouts
-/// and compact targets. Recreate it when the application's typography changes.
+/// and compact targets. Recreate it when typography or motion settings change.
 /// Custom child widgets keep their own typography. Colors and shape roles still
 /// resolve from the theme passed to iced at drawing time.
 #[derive(Debug, Clone, Default)]
@@ -33,14 +33,18 @@ pub struct Widgets {
     pub(crate) typography: Typography,
     pub(crate) target_size: crate::TargetSize,
     pub(crate) recipe: Recipe,
+    pub(crate) indicator_duration: Option<std::time::Duration>,
 }
 
 impl Theme {
-    /// Construct built-in labels and editors with this theme's type recipes.
+    /// Construct labels, editors and indicators with this theme's type and motion settings.
     /// iced 0.14 only supplies its application theme during drawing, too late
     /// to change native text layout. This factory resolves metrics up front.
     pub fn widgets(&self) -> Widgets {
-        self.typography.widgets()
+        Widgets {
+            indicator_duration: Some(self.effective_motion().medium),
+            ..self.typography.widgets()
+        }
     }
 }
 
@@ -58,6 +62,21 @@ impl Widgets {
     pub fn target_size(mut self, size: crate::TargetSize) -> Self {
         self.target_size = size;
         self
+    }
+
+    /// A [loading indicator](crate::loading_indicator) with motion known before the first draw.
+    pub fn loading_indicator(&self) -> crate::LoadingIndicator {
+        crate::loading_indicator().with_duration(self.indicator_duration)
+    }
+
+    /// [Linear progress](crate::linear_progress) with motion known before the first draw.
+    pub fn linear_progress(&self, value: f32) -> crate::Progress {
+        crate::linear_progress(value).with_duration(self.indicator_duration)
+    }
+
+    /// [Circular progress](crate::circular_progress) with motion known before the first draw.
+    pub fn circular_progress(&self, value: f32) -> crate::Progress {
+        crate::circular_progress(value).with_duration(self.indicator_duration)
     }
 
     pub fn icon_button<'a, Message: 'a>(
@@ -90,6 +109,14 @@ impl Widgets {
         count: Option<u32>,
     ) -> Element<'a, Message> {
         crate::variants::badged_with_typography(content, count, &self.typography)
+    }
+    /// Attach a [short status](crate::badged_text) using this factory's typography.
+    pub fn badged_text<'a, Message: 'a>(
+        &self,
+        content: impl Into<Element<'a, Message>>,
+        label: impl AsRef<str>,
+    ) -> Element<'a, Message> {
+        crate::variants::anchor_badge(content, self.badge_text(label), false)
     }
     pub fn split_button<'a, Message: Clone + 'a>(
         &self,
@@ -189,6 +216,14 @@ impl Widgets {
 
     pub fn badge<'a, Message: 'a>(&self, count: u32) -> widget::Container<'a, Message, Theme> {
         crate::components::badge_with_typography(count, &self.typography)
+    }
+
+    /// A [short status](crate::badge_text) using this factory's typography.
+    pub fn badge_text<'a, Message: 'a>(
+        &self,
+        label: impl AsRef<str>,
+    ) -> widget::Container<'a, Message, Theme> {
+        crate::components::badge_text_with_typography(label.as_ref(), &self.typography)
     }
 
     pub fn date_input<'a, Message: Clone + 'a>(

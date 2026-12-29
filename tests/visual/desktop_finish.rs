@@ -6,6 +6,8 @@ use crate::{
 use iced::{Event, Length, Size, keyboard, widget, window};
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
+mod carousel_contracts;
+
 #[derive(Clone, Debug, PartialEq)]
 enum Message {
     Action(usize),

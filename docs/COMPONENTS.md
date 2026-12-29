@@ -2,8 +2,8 @@
 
 **Material 3 and Expressive review · December 29, 2026**
 
-This matrix covers the source tree through [#24](https://github.com/tvolk131/iced-m3/pull/24)
-and the compatibility corrections in this revision. For the published
+This matrix covers the source tree through [#25](https://github.com/tvolk131/iced-m3/pull/25)
+and the interaction and rendering updates in this revision. For the published
 `0.1.0-beta.6` API use [versioned rustdoc](https://docs.rs/iced-m3/0.1.0-beta.6/iced_m3/)
 and the [upgrade notes](../CHANGELOG.md#upgrading-from-beta6).
 
@@ -59,14 +59,14 @@ The last column identifies desktop choices, app responsibilities and gaps.
 | [Progress indicators](https://m3.material.io/components/progress-indicators/overview) | `linear_progress`, `circular_progress`, determinate, indeterminate, buffered linear, wavy and paused states | [Wave geometry and timing](LOADING_PROGRESS.md) follow selected platform profiles. The app controls work and completion. |
 | [Search](https://m3.material.io/components/search/specs) | `search_bar` with divided or contained results, docked and full-window views, and header actions | Supply query, results and visibility. The editor retains native layout during expansion. |
 | [Sliders](https://m3.material.io/components/sliders/specs) | `slider` and `range_slider` with stops, labels, five Expressive sizes, horizontal and vertical axes | The baseline retains a 4px track and round thumb. Centered fill and inset artwork apply to single sliders. [Size constraints](VALUES.md#expressive-sliders) limit artwork. |
-| [Text fields](https://m3.material.io/components/text-fields/specs) | `text_field`, `text_area`, `select`, filled and outlined layouts, read-only selection, counters and suggestions | [Expressive corners](FIELDS.md#source-choices-and-limits) use the 16dp measurement. Selects only accept listed values. Opening [lays out every option](PERFORMANCE.md#select-popups). |
+| [Text fields](https://m3.material.io/components/text-fields/specs) | `text_field`, `text_area`, `select`, filled and outlined layouts, read-only selection, counters and suggestions | [Expressive corners](FIELDS.md#source-choices-and-limits) use the 16dp measurement. Selects only accept listed values. [Windowed popups](PERFORMANCE.md#select-popups) still index the complete option list. |
 | [Time pickers](https://m3.material.io/components/time-pickers/guidelines) | `scroll_time_picker`, `time_picker`, `time_input`, dial and numeric editing, 12/24-hour clocks | App supplies format, draft, mode switch and modal host. A tonal selector preserves legibility between five-minute marks. |
 
 ## Other components and alternatives
 
 | Google guidance | Available in this tree | Differences and limits |
 | --- | --- | --- |
-| [Badges](https://m3.material.io/components/badges/overview) | `badge`, `badge_dot`, `badged` for dots and counts through `99+` | Upper-right placement uses the supplied layout box. Short text labels and automatic icon-relative offsets are missing. |
+| [Badges](https://m3.material.io/components/badges/overview) | `badge`, `badge_dot`, `badge_text`, `badged` and `badged_text` for counts through `99+` and short status text | Labels keep up to four grapheme clusters. Leave space above and to the right of the icon for overflow. |
 | [Cards](https://m3.material.io/components/cards/overview) | `card` and `surface`, filled, outlined and elevated, with disabled and dragged states for interactive cards | [Rounded child clipping](COMPOSITION.md) is limited by the renderer. |
 | [Carousel](https://m3.material.io/components/carousel/overview) | `carousel` and `lazy_carousel` with multi-browse, uncontained, hero, centered hero and full-screen layouts | Missing mixed aspect ratios within uncontained layouts. Supply any previous/next buttons. Masks assume a known surrounding fill. |
 | [Checkboxes](https://m3.material.io/components/checkbox/overview), [radios](https://m3.material.io/components/radio-button/overview), [switches](https://m3.material.io/components/switch/overview) | `checkbox` with mixed and error states, `radio`, `radio_group`, `switch` with optional icons | App owns state. Keyboard grouping and focus feedback are available. Native semantics remain open. |

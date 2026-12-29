@@ -17,10 +17,9 @@ steps. The following work remains open.
 
 ## Component refinements
 
-- Support short text badges and icon-relative placement.
 - Allow mixed aspect ratios in uncontained carousels.
-- Measure [large select popups](PERFORMANCE.md#select-popups) with virtualized
-  rows. Keep type-ahead, keyboard focus and scrolling across rebuilds.
+- Explore adaptive list–detail and supporting panes with focus restoration
+  when the window changes size.
 
 ## Earlier catalog milestones
 

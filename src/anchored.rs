@@ -4,7 +4,7 @@ use iced::advanced::{
     Clipboard, Layout, Overlay, Shell, layout, renderer,
     widget::{Operation, Tree},
 };
-use iced::{Event, Point, Rectangle, Renderer, Size, Vector, keyboard, mouse, window};
+use iced::{Event, Point, Rectangle, Renderer, Size, Vector, keyboard, mouse, touch, window};
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicU64, Ordering},
@@ -146,6 +146,7 @@ pub(crate) struct PopupState {
     shadow: crate::elevation::Cache,
     pub open: bool,
     pub outside_pressed: bool,
+    outside_touch: Option<touch::Finger>,
     pub initial_focus: Option<usize>,
     pub signal: Arc<AtomicU64>,
     pub generation: u64,
@@ -173,6 +174,7 @@ impl PopupState {
         if self.generation != generation {
             self.open = false;
             self.outside_pressed = false;
+            self.outside_touch = None;
             self.generation = generation;
         }
     }
@@ -186,6 +188,7 @@ impl PopupState {
         self.child.store(0, Ordering::Relaxed);
         *self.pointer.lock().unwrap() = PointerIntent::default();
         self.outside_pressed = false;
+        self.outside_touch = None;
         self.typeahead.clear();
         self.typed_at = None;
         shell.invalidate_layout();
@@ -244,11 +247,40 @@ impl<Message: Clone> Overlay<Message, Theme, Renderer> for Anchored<'_, '_, Mess
             self.width.min((bounds.width - 2.0 * margin).max(0.0)),
             self.max_height.min(available.max(0.0)),
         );
-        let content = self.content.as_widget_mut().layout(
-            self.tree,
-            renderer,
-            &layout::Limits::new(Size::ZERO, max),
-        );
+        let limits = layout::Limits::new(Size::ZERO, max);
+        let mut content = self
+            .content
+            .as_widget_mut()
+            .layout(self.tree, renderer, &limits);
+        if self.leaf_rows {
+            let panel = Layout::new(&content);
+            if let Some(state) = &mut self.menu
+                && state.open
+                && let Some(index) = state.initial_focus.take()
+            {
+                if index == usize::MAX {
+                    crate::focus::cycle(self.content, self.tree, panel, renderer, true);
+                } else {
+                    crate::focus::select(self.content, self.tree, panel, renderer, index);
+                }
+            }
+            // One pass mounts the new window. A jump over previously
+            // unmeasured wrapping text may need a second adjustment.
+            for _ in 0..2 {
+                if !crate::menu::choices::sync(
+                    self.content,
+                    self.tree,
+                    Layout::new(&content),
+                    renderer,
+                ) {
+                    break;
+                }
+                content = self
+                    .content
+                    .as_widget_mut()
+                    .layout(self.tree, renderer, &limits);
+            }
+        }
         let point = place(
             self.anchor,
             content.size(),
@@ -281,6 +313,16 @@ impl<Message: Clone> Overlay<Message, Theme, Renderer> for Anchored<'_, '_, Mess
         clipboard: &mut dyn Clipboard,
         shell: &mut Shell<'_, Message>,
     ) {
+        // Touch positions belong to the contact. A desktop cursor can be
+        // absent or still over a different row during a touchscreen tap.
+        let cursor = match event {
+            Event::Touch(
+                touch::Event::FingerPressed { position, .. }
+                | touch::Event::FingerMoved { position, .. }
+                | touch::Event::FingerLifted { position, .. },
+            ) => mouse::Cursor::Available(*position),
+            _ => cursor,
+        };
         let Some(state) = &mut self.menu else {
             return;
         };
@@ -330,6 +372,14 @@ impl<Message: Clone> Overlay<Message, Theme, Renderer> for Anchored<'_, '_, Mess
             return;
         }
         let panel = layout.child(0);
+        // A focus jump can target a row outside the mounted window.
+        let sync_rows = |content: &mut Element<'_, Message>,
+                         tree: &mut Tree,
+                         shell: &mut Shell<'_, Message>| {
+            if self.leaf_rows && crate::menu::choices::sync(content, tree, panel, renderer) {
+                shell.invalidate_layout();
+            }
+        };
         if let Some(index) = state.initial_focus.take() {
             if index == usize::MAX {
                 crate::focus::cycle(self.content, self.tree, panel, renderer, true);
@@ -356,6 +406,7 @@ impl<Message: Clone> Overlay<Message, Theme, Renderer> for Anchored<'_, '_, Mess
                             renderer,
                             *key == Named::ArrowUp,
                         );
+                        sync_rows(self.content, self.tree, shell);
                         shell.capture_event();
                         shell.request_redraw();
                         return;
@@ -387,7 +438,7 @@ impl<Message: Clone> Overlay<Message, Theme, Renderer> for Anchored<'_, '_, Mess
             }
         }
         // A cascade shares dismissal but allows interaction with ancestor panels.
-        if matches!(event, Event::Mouse(_))
+        if matches!(event, Event::Mouse(_) | Event::Touch(_))
             && state.ancestors.iter().any(|b| cursor.is_over(*b))
             && !cursor.is_over(panel.bounds())
         {
@@ -396,6 +447,13 @@ impl<Message: Clone> Overlay<Message, Theme, Renderer> for Anchored<'_, '_, Mess
                 Event::Mouse(mouse::Event::ButtonPressed(_) | mouse::Event::ButtonReleased(_))
             ) {
                 state.outside_pressed = false;
+            }
+            if let Event::Touch(
+                touch::Event::FingerLifted { id, .. } | touch::Event::FingerLost { id, .. },
+            ) = event
+                && state.outside_touch == Some(*id)
+            {
+                state.outside_touch = None;
             }
             return;
         }
@@ -465,6 +523,7 @@ impl<Message: Clone> Overlay<Message, Theme, Renderer> for Anchored<'_, '_, Mess
             if let Some(index) = found {
                 state.child.store(0, Ordering::Relaxed);
                 crate::focus::select(self.content, self.tree, panel, renderer, index);
+                sync_rows(self.content, self.tree, shell);
                 shell.request_redraw();
             }
             shell.capture_event();
@@ -503,6 +562,7 @@ impl<Message: Clone> Overlay<Message, Theme, Renderer> for Anchored<'_, '_, Mess
                 );
             }
             state.child.store(0, Ordering::Relaxed);
+            sync_rows(self.content, self.tree, shell);
             shell.capture_event();
             shell.request_redraw();
             return;
@@ -530,9 +590,14 @@ impl<Message: Clone> Overlay<Message, Theme, Renderer> for Anchored<'_, '_, Mess
             return;
         }
         if crate::focus::tab(self.content, self.tree, panel, renderer, event, shell) {
+            sync_rows(self.content, self.tree, shell);
             return;
         }
-        if matches!(event, Event::Mouse(mouse::Event::ButtonPressed(_))) {
+        if matches!(
+            event,
+            Event::Mouse(mouse::Event::ButtonPressed(_))
+                | Event::Touch(touch::Event::FingerPressed { .. })
+        ) {
             crate::focus::clear(self.content, self.tree, panel, renderer);
         }
 
@@ -572,6 +637,21 @@ impl<Message: Clone> Overlay<Message, Theme, Renderer> for Anchored<'_, '_, Mess
                 state.outside_pressed = false;
             }
             Event::Mouse(mouse::Event::CursorLeft) => state.outside_pressed = false,
+            Event::Touch(touch::Event::FingerPressed { id, .. })
+                if outside && state.outside_touch.is_none() =>
+            {
+                state.outside_touch = Some(*id);
+            }
+            Event::Touch(
+                touch::Event::FingerLifted { id, .. } | touch::Event::FingerLost { id, .. },
+            ) if state.outside_touch == Some(*id) => {
+                state.outside_touch = None;
+                if outside && matches!(event, Event::Touch(touch::Event::FingerLifted { .. })) {
+                    state.dismiss_tree(shell);
+                    shell.capture_event();
+                    return;
+                }
+            }
             _ => {}
         }
         let mut messages = Vec::new();
@@ -597,7 +677,13 @@ impl<Message: Clone> Overlay<Message, Theme, Renderer> for Anchored<'_, '_, Mess
         for message in messages {
             shell.publish(message);
         }
-        crate::focus::reveal(self.content, self.tree, panel, renderer);
+        // Selection and arrow traversal already reveal their target. Repeating
+        // this walk every frame also fights manual scrolling in long lists.
+        if self.leaf_rows {
+            sync_rows(self.content, self.tree, shell);
+        } else {
+            crate::focus::reveal(self.content, self.tree, panel, renderer);
+        }
         if !matches!(event, Event::Window(_))
             && (!state.editable
                 || cursor.is_over(panel.bounds())

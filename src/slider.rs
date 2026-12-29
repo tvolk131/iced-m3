@@ -234,6 +234,8 @@ macro_rules! slider_impl {
                 self
             }
             /// Snap from the minimum. Both endpoints remain reachable.
+            /// Choose a step large enough to produce distinct `f32` values
+            /// across the range. Smaller steps can leave an arrow key unchanged.
             pub fn step(mut self, step: f32) -> Self {
                 self.inner.scale.step = (step.is_finite() && step > 0.0).then_some(step);
                 self
@@ -246,6 +248,8 @@ macro_rules! slider_impl {
             /// Reserve value indicator space. Expressive sliders show the active
             /// value on press or keyboard focus. Baseline sliders also show values
             /// on hover and display both ends of a focused or dragged range.
+            /// Automatic labels use the minimum and step to determine precision.
+            /// Continuous values display up to two decimal places.
             pub fn labeled(mut self, labeled: bool) -> Self {
                 self.inner.labeled = labeled;
                 self

@@ -144,6 +144,73 @@ fn unlabeled_sliders_have_no_hidden_text_children() {
     );
 }
 
+fn focused_slider(element: impl Into<Element<'static, Msg>>, tabs: usize) -> Image {
+    let mut ui = Harness::new(focus::scope(element), Size::new(360., 140.), Theme::light());
+    for _ in 0..tabs {
+        ui.tap_key(key(Named::Tab));
+    }
+    ui.at(5);
+    ui.frame();
+    ui.at(900);
+    ui.frame()
+}
+
+#[test]
+fn slider_labels_distinguish_fine_stops_and_preserve_custom_text() {
+    for recipe in [Recipe::Baseline, Recipe::Expressive] {
+        let render = |value, label: Option<&str>| {
+            let control = slider(0.0..=1., value)
+                .step(0.001)
+                .recipe(recipe)
+                .labeled(true)
+                .on_change(Msg::Single);
+            focused_slider(
+                match label {
+                    Some(text) => control.value_label(text),
+                    None => control,
+                },
+                1,
+            )
+        };
+        for (value, expected) in [(0.5, "0.5"), (0.501, "0.501"), (0.502, "0.502")] {
+            let auto = render(value, None);
+            assert!(
+                auto == render(value, Some(expected)),
+                "{recipe:?} {expected}"
+            );
+            assert!(auto != render(value, Some("50%")));
+        }
+    }
+}
+
+#[test]
+fn range_slider_labels_keep_the_fractional_origin_and_short_last_interval() {
+    for recipe in [Recipe::Baseline, Recipe::Expressive] {
+        for tabs in [1, 2] {
+            let render = |labels: Option<(&str, &str)>| {
+                let control = range_slider(0.0005..=0.00251, (0.0025, 0.00251))
+                    .step(0.001)
+                    .recipe(recipe)
+                    .labeled(true)
+                    .on_change(Msg::Range);
+                focused_slider(
+                    match labels {
+                        Some((lower, upper)) => control.value_labels(lower, upper),
+                        None => control,
+                    },
+                    tabs,
+                )
+            };
+            let auto = render(None);
+            assert!(
+                auto == render(Some(("0.0025", "0.00251"))),
+                "{recipe:?} handle {tabs}"
+            );
+            assert!(auto != render(Some(("Low", "High"))));
+        }
+    }
+}
+
 #[test]
 fn all_sizes_match_the_track_handle_gap_and_stop_measurements() {
     for ((size, track), handle) in SIZES

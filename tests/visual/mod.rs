@@ -29,6 +29,7 @@ mod modal_activity;
 mod navigation_icons;
 mod pickers;
 mod polish;
+mod popup_choices;
 mod surface_composition;
 mod switch_motion;
 mod targets;

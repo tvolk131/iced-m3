@@ -1,5 +1,6 @@
 //! Composable variants built on the shared focus, state, and popup primitives.
 use crate::{Button, ButtonVariant, Element, SurfaceVariant, Theme, TypeScale};
+use iced::advanced::{Widget, layout, widget::Tree};
 use iced::{Border, Length, widget};
 /// See the [rendered examples](crate::guide::components::card).
 pub struct Card<'a, Message> {
@@ -107,6 +108,9 @@ pub fn badge_dot<'a, Message: 'a>() -> widget::Container<'a, Message, Theme> {
             ..Default::default()
         })
 }
+/// Anchor a [count](crate::badge) or a [dot](badge_dot) (`None`) at the upper
+/// right of the supplied icon. The icon keeps its layout and hit area. Leave
+/// room above and to the right for the badge to extend past the icon.
 /// See the [component showcase](crate::guide::components::badge) for rendered family examples.
 pub fn badged<'a, Message: 'a>(
     content: impl Into<Element<'a, Message>>,
@@ -119,16 +123,60 @@ pub(crate) fn badged_with_typography<'a, Message: 'a>(
     count: Option<u32>,
     typography: &crate::Typography,
 ) -> Element<'a, Message> {
-    widget::stack![
-        content.into(),
-        widget::container(match count {
-            Some(count) => crate::components::badge_with_typography(count, typography).into(),
-            None => Element::from(badge_dot()),
-        })
-        .align_right(Length::Fill)
-        .align_top(Length::Fill)
-    ]
-    .into()
+    let badge = match count {
+        Some(count) => crate::components::badge_with_typography(count, typography),
+        None => badge_dot(),
+    };
+    anchor_badge(content, badge, count.is_none())
+}
+
+/// Attach a [short status](crate::badge_text) of up to four characters to an
+/// icon. Like [`badged`], the badge can extend past the icon's upper-right corner.
+pub fn badged_text<'a, Message: 'a>(
+    content: impl Into<Element<'a, Message>>,
+    label: impl AsRef<str>,
+) -> Element<'a, Message> {
+    anchor_badge(content, crate::badge_text(label), false)
+}
+
+pub(crate) fn anchor_badge<'a, Message: 'a>(
+    content: impl Into<Element<'a, Message>>,
+    badge: widget::Container<'a, Message, Theme>,
+    dot: bool,
+) -> Element<'a, Message> {
+    let layer = BadgeLayer {
+        badge: badge.into(),
+        dot,
+    };
+    widget::stack![content.into(), Element::new(layer)].into()
+}
+
+struct BadgeLayer<'a, Message> {
+    badge: Element<'a, Message>,
+    dot: bool,
+}
+
+impl<Message> Widget<Message, Theme, iced::Renderer> for BadgeLayer<'_, Message> {
+    crate::widget_delegate::delegate!(Message, badge, [children, diff, size, operate, draw]);
+
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &iced::Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        // Stack supplies the icon size. Measure the passive badge independently
+        // so even a large label can grow upward and to the right. Overlap by
+        // the same amounts as AndroidX Material 3 BadgedBox.
+        let badge = self.badge.as_widget_mut().layout(
+            &mut tree.children[0],
+            renderer,
+            &layout::Limits::NONE,
+        );
+        let (horizontal, vertical) = if self.dot { (6., 6.) } else { (12., 14.) };
+        let y = vertical - badge.size().height;
+        badge.move_to((limits.max().width - horizontal, y))
+    }
 }
 /// See the [component showcase](crate::guide::components::divider) for rendered family examples.
 pub fn vertical_divider<'a>() -> widget::Rule<'a, Theme> {

@@ -8,6 +8,9 @@ use iced::{
     keyboard::{self, key::Named},
     widget,
 };
+
+mod radio_keyboard;
+
 #[derive(Clone, Debug, PartialEq)]
 enum Message {
     Action(u8),

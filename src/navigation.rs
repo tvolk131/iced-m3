@@ -215,6 +215,41 @@ impl<'a, Value, Message> NavigationBar<'a, Value, Message> {
         self
     }
 }
+// Anchor to the artwork, independently of the size of the selected pill.
+fn badged_icon<'a, Message: 'a>(
+    artwork: Element<'a, Message>,
+    badge: Option<u32>,
+    typography: &crate::Typography,
+) -> Element<'a, Message> {
+    let icon = widget::container(artwork).center_x(24).center_y(24);
+    if badge.is_some() {
+        crate::variants::badged_with_typography(icon, badge, typography)
+    } else {
+        icon.into()
+    }
+}
+
+// Expanded rails place counts next to the label, where even 99+ has
+// room without obscuring the destination icon.
+fn expanded_label<'a, Message: 'a>(
+    label: String,
+    badge: Option<u32>,
+    typography: &crate::Typography,
+) -> Element<'a, Message> {
+    let label = typography.text(label, TypeScale::LabelLarge);
+    if let Some(count) = badge {
+        widget::row![
+            label,
+            crate::components::badge_with_typography(count, typography)
+        ]
+        .spacing(8)
+        .align_y(iced::Alignment::Center)
+        .into()
+    } else {
+        label.into()
+    }
+}
+
 fn destination<'a, Value: 'a, Message: Clone + 'a>(
     item: NavigationItem<'a, Value, Message>,
     selected: bool,
@@ -230,7 +265,8 @@ fn destination<'a, Value: 'a, Message: Clone + 'a>(
     } else {
         item.icon
     };
-    let icon = widget::container(widget::container(artwork).center_x(24).center_y(24))
+    let artwork = badged_icon(artwork, item.badge.filter(|_| !expanded), typography);
+    let icon = widget::container(artwork)
         .center_x(if expanded {
             24.0
         } else if layout == NavigationLayout::Bar {
@@ -265,22 +301,10 @@ fn destination<'a, Value: 'a, Message: Clone + 'a>(
             },
             ..Default::default()
         });
-    let icon: Element<'a, Message> = if let Some(count) = item.badge {
-        widget::stack![
-            icon,
-            widget::container(crate::components::badge_with_typography(count, typography))
-                .align_right(Length::Fill)
-                .align_top(Length::Fill)
-        ]
-        .into()
-    } else {
-        icon.into()
-    };
     let body: Element<'a, Message> = if expanded {
         widget::row![
             icon,
-            typography
-                .text(item.label, TypeScale::LabelLarge)
+            widget::container(expanded_label(item.label, item.badge, typography))
                 .width(Length::Fill)
         ]
         .spacing(12)

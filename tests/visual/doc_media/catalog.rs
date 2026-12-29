@@ -280,13 +280,19 @@ doc_examples! {
     badge {
         title: "Badges", size: (240.0, 96.0), scale: 2, budget: 100_000,
         compare: false, animated: false, variants_size: (320.0, 230.0),
-        caption: "Static unread counts and a dot indicator. Large counts display as 99+.",
+        caption: "Unread counts, a short status and a dot indicator. Large counts display as 99+.",
         view: fn view() -> Element<'static, Message> {
-            widget::row![badge_dot(), badge(3), badge(120)].spacing(24).align_y(iced::Alignment::Center).into()
+            widget::row![badge_dot(), badge(3), badge(120), badge_text("NEW")].spacing(24).align_y(iced::Alignment::Center).into()
         },
         make: |_| view(),
-        variants: || widget::column![view(), badged(button("Inbox").on_press(Message::Action), Some(8)),
-            badged(button("Updates").on_press(Message::Action), None)].spacing(20).into(),
+        variants: || {
+            let symbol = || icon(widget::svg::Handle::from_memory(br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM5 6v7h4l1 2h4l1-2h4V6z" fill-rule="evenodd"/></svg>"#));
+            widget::column![
+                view(),
+                widget::row![badged(symbol(), None), badged(symbol(), Some(8)),
+                    badged(symbol(), Some(120)), badged_text(symbol(), "LIVE")].spacing(36)
+            ].spacing(32).into()
+        },
     }
     tabs {
         title: "Tabs", size: (360.0, 120.0), scale: 1, budget: 400_000,

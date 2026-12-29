@@ -18,6 +18,77 @@ mod wave;
 use spring::Spring;
 type ArcCache = RefCell<Option<((u32, u32), Handle)>>;
 
+// iced updates widgets before drawing them. Only update has a Shell, and
+// only draw sees the theme. Remember when a previously idle indicator needs
+// one follow-up frame to observe the new theme after a rebuild or reveal.
+pub(crate) struct IndicatorMotion {
+    duration: Cell<Duration>,
+    recheck: Cell<Recheck>,
+}
+
+#[derive(Clone, Copy)]
+enum Recheck {
+    Idle,
+    Pending,
+    Requested(Instant),
+}
+
+impl IndicatorMotion {
+    pub(crate) fn new(duration: Option<Duration>) -> Self {
+        Self {
+            duration: Cell::new(duration.unwrap_or_else(|| tokens::Motion::default().medium)),
+            recheck: Cell::new(Recheck::Idle),
+        }
+    }
+
+    pub(crate) fn rebuild(&self, duration: Option<Duration>) {
+        if let Some(duration) = duration {
+            self.duration.set(duration);
+            self.recheck.set(Recheck::Idle);
+        } else {
+            self.recheck.set(Recheck::Pending);
+        }
+    }
+
+    pub(crate) fn duration(&self) -> Duration {
+        self.duration.get()
+    }
+
+    pub(crate) fn active(&self, event: &Event, visible: bool, paused: bool) -> bool {
+        if !visible {
+            // A parent can skip drawing a clipped child completely.
+            self.recheck.set(Recheck::Pending);
+            return false;
+        }
+        if paused {
+            return false;
+        }
+        if !self.duration().is_zero() {
+            return true;
+        }
+        let Event::Window(window::Event::RedrawRequested(now)) = event else {
+            return false;
+        };
+        // iced may run update again for the same redraw after relayout.
+        // Preserve the request on that pass, but bound it even if draw is skipped.
+        match self.recheck.get() {
+            Recheck::Idle => false,
+            Recheck::Pending => {
+                self.recheck.set(Recheck::Requested(*now));
+                true
+            }
+            Recheck::Requested(at) => at == *now,
+        }
+    }
+
+    pub(crate) fn observe(&self, theme: &Theme) -> Duration {
+        let duration = theme.effective_motion().medium;
+        self.duration.set(duration);
+        self.recheck.set(Recheck::Idle);
+        duration
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Linear,
@@ -27,6 +98,7 @@ enum Kind {
 /// See the [rendered examples](crate::guide::components::linear_progress).
 pub struct Progress {
     kind: Kind,
+    duration: Option<Duration>,
     value: f32,
     buffer: Option<f32>,
     colors: Vec<Color>,
@@ -44,6 +116,7 @@ pub struct Progress {
 pub fn linear_progress(value: f32) -> Progress {
     Progress {
         kind: Kind::Linear,
+        duration: None,
         value,
         buffer: None,
         colors: Vec::new(),
@@ -62,6 +135,7 @@ pub fn linear_progress(value: f32) -> Progress {
 pub fn circular_progress(value: f32) -> Progress {
     Progress {
         kind: Kind::Circular,
+        duration: None,
         value,
         buffer: None,
         colors: Vec::new(),
@@ -77,6 +151,11 @@ pub fn circular_progress(value: f32) -> Progress {
     }
 }
 impl Progress {
+    pub(crate) fn with_duration(mut self, duration: Option<Duration>) -> Self {
+        self.duration = duration;
+        self
+    }
+
     /// Opt into Material Expressive waves. Linear layout reserves the thickness
     /// plus twice the amplitude; circular uses its existing diameter. Circular
     /// loading uses one grow/retreat section over a visible inactive track.
@@ -220,14 +299,14 @@ struct State {
     indeterminate: bool,
     elapsed: Duration,
     animation_origin: Instant,
-    last: Option<Instant>,
-    motion: Cell<tokens::Motion>,
+    last: Cell<Option<Instant>>,
+    motion: IndicatorMotion,
     arc: ArcCache,
     track_arc: ArcCache,
     wave_cache: wave::Cache,
     amplitude: Transition,
     wave_phase: f64,
-    wave_last: Option<Instant>,
+    wave_last: Cell<Option<Instant>>,
 }
 impl Widget<(), Theme, Renderer> for Progress {
     fn tag(&self) -> tree::Tag {
@@ -241,8 +320,8 @@ impl Widget<(), Theme, Renderer> for Progress {
             indeterminate: self.indeterminate,
             elapsed: Duration::ZERO,
             animation_origin: crate::motion::now(),
-            last: None,
-            motion: Cell::new(tokens::Motion::default()),
+            last: Cell::new(None),
+            motion: IndicatorMotion::new(self.duration),
             arc: RefCell::new(None),
             track_arc: RefCell::new(None),
             wave_cache: RefCell::new(None),
@@ -250,8 +329,14 @@ impl Widget<(), Theme, Renderer> for Progress {
                 self.indeterminate || (0.1..=0.9).contains(&self.value()),
             )),
             wave_phase: 0.,
-            wave_last: None,
+            wave_last: Cell::new(None),
         })
+    }
+    fn diff(&self, tree: &mut Tree) {
+        tree.state
+            .downcast_ref::<State>()
+            .motion
+            .rebuild(self.duration);
     }
     fn size(&self) -> Size<Length> {
         Size::new(
@@ -287,31 +372,36 @@ impl Widget<(), Theme, Renderer> for Progress {
             .bounds()
             .intersection(viewport)
             .is_some_and(|r| r.width > 0.0 && r.height > 0.0);
-        let motion = state.motion.get();
+        let needs_draw =
+            visible && !matches!(event, Event::Window(window::Event::RedrawRequested(_)));
+        let duration = state.motion.duration();
         let track_length = if self.kind == Kind::Circular {
             layout.bounds().width.min(layout.bounds().height) * std::f32::consts::PI
         } else {
             layout.bounds().width
         };
-        let animate = visible && !self.paused && !motion.medium.is_zero();
-        let circular_finish = motion.medium.mul_f32(if self.wavy {
+        let animate = state.motion.active(event, visible, self.paused);
+        let circular_finish = duration.mul_f32(if self.wavy {
             500.0 / 200.0
         } else {
             333.0 / 200.0
         });
+        if needs_draw && self.indeterminate != state.indeterminate {
+            shell.request_redraw();
+        }
         if self.indeterminate && !state.indeterminate {
             state.indeterminate = true;
             state.elapsed = Duration::ZERO;
-            state.last = None;
+            state.last.set(None);
             state.handoff = None;
-            shell.request_redraw();
         }
         if state.indeterminate {
-            if animate {
-                if let Some(last) = state.last {
+            // A one-frame motion check can restart loading, but it must not
+            // start a handoff on a reduced-motion change to measured progress.
+            if animate && (self.indeterminate || !duration.is_zero()) {
+                if let Some(last) = state.last.replace(Some(now)) {
                     state.elapsed += now.saturating_duration_since(last);
                 }
-                state.last = Some(now);
                 let animation_time = state.animation_origin + state.elapsed;
                 if !self.indeterminate && state.handoff.is_none() {
                     state.handoff = Some(if self.kind == Kind::Circular {
@@ -369,21 +459,18 @@ impl Widget<(), Theme, Renderer> for Progress {
                     let finished = now - state.elapsed.saturating_sub(completed_at);
                     state
                         .progress
-                        .set(self.value(), finished, motion.medium, track_length);
-                    state
-                        .buffer
-                        .set(self.buffer_value(), finished, motion.medium);
-                    state.last = None;
+                        .set(self.value(), finished, duration, track_length);
+                    state.buffer.set(self.buffer_value(), finished, duration);
+                    state.last.set(None);
                 }
                 shell.request_redraw();
             } else {
-                state.last = None;
+                state.last.set(None);
                 if !self.indeterminate {
                     state.indeterminate = false;
                     state.handoff = None;
                     state.progress = Spring::new(self.value());
                     state.buffer = Transition::standard(self.buffer_value());
-                    shell.request_redraw();
                 }
             }
         }
@@ -391,24 +478,25 @@ impl Widget<(), Theme, Renderer> for Progress {
             if visible {
                 let changed = state
                     .progress
-                    .set(self.value(), now, motion.medium, track_length);
-                let buffer_changed = state.buffer.set(self.buffer_value(), now, motion.medium);
+                    .set(self.value(), now, duration, track_length);
+                let buffer_changed = state.buffer.set(self.buffer_value(), now, duration);
                 let progress_running = state.progress.tick(now);
                 let buffer_running = state.buffer.tick(now);
-                if changed || buffer_changed || progress_running || buffer_running {
+                if progress_running || buffer_running || (needs_draw && (changed || buffer_changed))
+                {
                     shell.request_redraw();
                 }
             } else {
                 state.progress = Spring::new(self.value());
                 state.buffer = Transition::standard(self.buffer_value());
-                state.last = None;
+                state.last.set(None);
             }
         }
         if self.wavy {
             let target =
                 f32::from(state.indeterminate || (0.1..=0.9).contains(&state.progress.value));
             let duration = if animate {
-                motion.medium.mul_f32(2.5)
+                duration.mul_f32(2.5)
             } else {
                 Duration::ZERO
             };
@@ -423,7 +511,7 @@ impl Widget<(), Theme, Renderer> for Progress {
                 },
             );
             let running = state.amplitude.tick(now);
-            if changed || running {
+            if running || (needs_draw && changed) {
                 shell.request_redraw();
             }
             let speed = self.wave_speed_for(state.indeterminate);
@@ -433,7 +521,7 @@ impl Widget<(), Theme, Renderer> for Progress {
                 && state.amplitude.value > 0.0
                 && (state.indeterminate || state.progress.value > 0.0)
             {
-                if let Some(last) = state.wave_last {
+                if let Some(last) = state.wave_last.replace(Some(now)) {
                     // Integrate travel rather than multiplying all elapsed time
                     // by the latest speed. Changing speed/mode must not jump phase.
                     state.wave_phase = (state.wave_phase
@@ -441,13 +529,12 @@ impl Widget<(), Theme, Renderer> for Progress {
                             / self.wavelength_for(state.indeterminate) as f64)
                         .rem_euclid(1.);
                 }
-                state.wave_last = Some(now);
                 shell.request_redraw();
             } else {
-                state.wave_last = None;
+                state.wave_last.set(None);
             }
         } else {
-            state.wave_last = None;
+            state.wave_last.set(None);
         }
     }
     fn draw(
@@ -466,9 +553,15 @@ impl Widget<(), Theme, Renderer> for Progress {
             return;
         };
         let state = tree.state.downcast_ref::<State>();
-        state.motion.set(theme.effective_motion());
+        let reduced = state.motion.observe(theme).is_zero();
+        if reduced {
+            // A follow-up can seed the clocks before the preference is known.
+            // Never accumulate time across draws with motion disabled.
+            state.last.set(None);
+            state.wave_last.set(None);
+        }
         let c = theme.colors;
-        let elapsed = if state.indeterminate && !theme.effective_motion().medium.is_zero() {
+        let elapsed = if state.indeterminate && !reduced {
             state.elapsed
         } else {
             Duration::ZERO
@@ -493,7 +586,7 @@ impl Widget<(), Theme, Renderer> for Progress {
         });
         renderer.with_layer(clip, |renderer| {
             if self.wavy {
-                let elapsed = if state.indeterminate && theme.effective_motion().medium.is_zero() {
+                let elapsed = if state.indeterminate && reduced {
                     Duration::from_millis(1000)
                 } else {
                     elapsed
@@ -520,11 +613,7 @@ impl Widget<(), Theme, Renderer> for Progress {
                     (-90., state.progress.value * 360.)
                 };
                 let wavelength = self.wavelength_for(state.indeterminate);
-                let phase = if theme.effective_motion().medium.is_zero() {
-                    0.
-                } else {
-                    state.wave_phase as f32
-                };
+                let phase = if reduced { 0. } else { state.wave_phase as f32 };
                 wave::draw(
                     renderer,
                     &state.wave_cache,
@@ -551,7 +640,7 @@ impl Widget<(), Theme, Renderer> for Progress {
                 return;
             }
             if self.kind == Kind::Linear {
-                let elapsed = if state.indeterminate && theme.effective_motion().medium.is_zero() {
+                let elapsed = if state.indeterminate && reduced {
                     Duration::from_millis(1000)
                 } else {
                     elapsed

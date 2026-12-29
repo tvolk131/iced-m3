@@ -50,11 +50,18 @@ Free constructors default to `Recipe::Baseline`. Use
 frame and keeps its own menu navigation, disabled choices and type-ahead.
 It never opens an IME. Both layouts support filled and outlined variants.
 
-Each `select` collects its options when the view is built. Popup rows and
-lowercase search labels are built on opening and released after the exit
-animation. Keep the order stable across rebuilds to preserve focus by row
-and the scroll position. Opening a large list still lays out every choice.
-For long or remote lists, consider a filtered set of suggestions instead.
+Each `select` collects its options when the view is built. Opening indexes
+enabled labels for type-ahead. The popup mounts visible rows plus a small
+buffer. Closing releases its rows and search index after the exit animation.
+Editable suggestions use the same window and filter the supplied list.
+
+Keep the order stable to preserve keyboard focus and scrolling. A held
+choice is cancelled when a different label replaces it. Supply
+`.option_key(|value| value.id)` if values can change while their labels
+stay the same. Each returned key must have a unique, stable string form.
+Without keys a repeated label is ambiguous, so rebuilding drops that row's
+interaction state. The same rules apply to `MenuItem::key` and
+`ToolbarAction::key`, including actions in a toolbar overflow menu.
 See the [select measurements](PERFORMANCE.md#select-popups).
 
 The Expressive frame uses a 56px minimum height at the default text scale.

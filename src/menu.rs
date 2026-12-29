@@ -1,5 +1,7 @@
 //! Anchored action menus, context menus, and controlled dropdown selection.
 pub use crate::anchored::Placement;
+pub(crate) mod choices;
+pub(crate) mod identity;
 use crate::{
     Button, ButtonVariant, Element, Theme, TypeScale,
     anchored::{Anchored, PopupState, forward_shell},
@@ -12,6 +14,7 @@ use iced::advanced::{
 use iced::{
     Color, Event, Length, Rectangle, Renderer, Size, Vector, keyboard, mouse, widget, window,
 };
+use identity::Identity;
 
 use std::{
     cell::Cell,
@@ -39,6 +42,7 @@ struct MenuStyle {
 pub struct MenuItem<'a, Message> {
     label: String,
     action: Option<Message>,
+    pub(crate) key: Option<String>,
     shortcut: Option<String>,
     supporting: Option<String>,
     leading: Option<Element<'a, Message>>,
@@ -53,6 +57,7 @@ impl<'a, Message> MenuItem<'a, Message> {
         Self {
             label: label.into(),
             action: Some(action),
+            key: None,
             shortcut: None,
             supporting: None,
             leading: None,
@@ -75,6 +80,7 @@ impl<'a, Message> MenuItem<'a, Message> {
         Self {
             label: String::new(),
             action: None,
+            key: None,
             shortcut: None,
             supporting: None,
             leading: None,
@@ -96,11 +102,14 @@ impl<'a, Message> MenuItem<'a, Message> {
         self.supporting = Some(text.into());
         self
     }
+    /// Stable identity across view rebuilds. Supply a distinct key for
+    /// dynamic actions that can share a label or change meaning in place.
+    pub fn key(mut self, key: impl ToString) -> Self {
+        self.key = Some(key.to_string());
+        self
+    }
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
-        if disabled {
-            self.action = None;
-        }
         self
     }
     pub fn selected(mut self, selected: bool) -> Self {
@@ -413,16 +422,27 @@ fn rows<'a, Message: Clone + 'a>(
     let count = items.iter().filter(|i| i.separator.is_none()).count();
     let mut index = 0;
     let mut first = true;
-    let mut items = items.into_iter().enumerate().peekable();
+    let duplicate = identity::duplicates(items.iter().map(|item| item.label.as_str()));
+    let identities: Vec<_> = items
+        .iter()
+        .map(|item| {
+            Identity::new(
+                &item.label,
+                item.key.as_deref(),
+                duplicate.contains(item.label.as_str()),
+            )
+        })
+        .collect();
+    let mut items = items.into_iter().zip(identities).enumerate().peekable();
     let rows = widget::Column::with_children(std::iter::from_fn(|| {
-        let (position, item) = items.next()?;
+        let (position, (item, identity)) = items.next()?;
         if let Some(separator) = item.separator {
             if expressive
                 && !first
                 && matches!(separator, Separator::Gap)
                 && items
                     .peek()
-                    .is_some_and(|(_, next)| next.separator.is_none())
+                    .is_some_and(|(_, (next, _))| next.separator.is_none())
             {
                 groups.push(GroupBreak {
                     index: position,
@@ -439,7 +459,7 @@ fn rows<'a, Message: Clone + 'a>(
         }
         let last = items
             .peek()
-            .is_none_or(|(_, next)| next.separator.is_some());
+            .is_none_or(|(_, (next, _))| next.separator.is_some());
         let selected = item.selected;
         let destructive = item.destructive;
         let submenu = item.children.is_some();
@@ -514,7 +534,7 @@ fn rows<'a, Message: Clone + 'a>(
         menu.disabled = item.disabled;
         menu.placement = Placement::RightStart;
         let row = crate::staged::part(
-            Element::from(menu),
+            identity.guard(menu),
             crate::staged::Part::MenuRow(index, count),
         );
         index += 1;
@@ -569,7 +589,7 @@ fn row_button<'a, Message: 'a>(
 }
 
 fn panel<'a, Message: 'a>(
-    rows: widget::Column<'a, Message, Theme>,
+    rows: impl Into<Element<'a, Message>>,
     expressive: bool,
 ) -> Element<'a, Message> {
     widget::container(
@@ -1232,6 +1252,7 @@ pub struct Select<'a, Value, Message> {
     typography: crate::Typography,
     label: String,
     options: Vec<SelectOption<Value>>,
+    option_key: Option<Rc<dyn Fn(&Value) -> String + 'a>>,
     selected: Option<Value>,
     handler: Option<Box<dyn Fn(Value) -> Message + 'a>>,
     disabled: bool,
@@ -1253,6 +1274,7 @@ pub fn select<'a, Value, Message>(
         typography: crate::Typography::default(),
         label: label.into(),
         options: options.into_iter().collect(),
+        option_key: None,
         selected,
         handler: None,
         disabled: false,
@@ -1304,6 +1326,13 @@ impl<'a, Value, Message> Select<'a, Value, Message> {
         self.leading = Some(icon.into());
         self
     }
+    /// Identify options independently of their display labels. Use stable,
+    /// distinct keys when two choices can have the same label or a value
+    /// can change without changing its label. Keys are resolved on demand.
+    pub fn option_key<K: ToString>(mut self, key: impl Fn(&Value) -> K + 'a) -> Self {
+        self.option_key = Some(Rc::new(move |value| key(value).to_string()));
+        self
+    }
     /// Build a message only when an enabled option is selected, never during view construction.
     pub fn on_select(mut self, handler: impl Fn(Value) -> Message + 'a) -> Self {
         self.handler = Some(Box::new(handler));
@@ -1327,31 +1356,49 @@ enum Selection<Message> {
     Forward(Message),
 }
 
-fn select_rows<'a, Value: PartialEq, Message: Clone + 'a>(
-    data: &[SelectOption<Value>],
-    selected: Option<&Value>,
+fn select_rows<'a, Value: PartialEq + 'a, Message: Clone + 'a>(
+    data: Rc<Vec<SelectOption<Value>>>,
+    selected: Rc<Option<Value>>,
     typography: &crate::Typography,
+    key: Option<Rc<dyn Fn(&Value) -> String + 'a>>,
 ) -> (Element<'a, Selection<Message>>, Vec<String>) {
     let mut labels = Vec::with_capacity(data.len());
-    let rows = widget::Column::with_children(data.iter().enumerate().map(|(i, option)| {
+    let mut enabled = Vec::with_capacity(data.len());
+    for (i, option) in data.iter().enumerate() {
         if !option.disabled {
+            enabled.push(i);
             labels.push(option.label.trim().to_lowercase());
         }
-        // A select has only plain leaf actions. Keep the shared menu
-        // geometry and reveal timing without nested popup state.
-        let label = typography
-            .text(option.label.clone(), TypeScale::BodyLarge)
-            .width(Length::Fill);
+    }
+    let duplicate: std::collections::HashSet<String> = if key.is_none() {
+        identity::duplicates(data.iter().map(|o| o.label.as_str()))
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
+    } else {
+        Default::default()
+    };
+    let style = typography.style(TypeScale::BodyLarge);
+    let rows = choices::rows(data.len(), enabled, typography, move |i| {
+        let option = &data[i];
+        let identity = match &key {
+            Some(key) => Identity::Key(key(&option.value)),
+            None => Identity::new(&option.label, None, duplicate.contains(&option.label)),
+        };
+        let label = style.text(option.label.clone()).width(Length::Fill);
         let button = row_button(
             label.into(),
             MenuStyle::default(),
-            selected == Some(&option.value),
+            selected.as_ref().as_ref() == Some(&option.value),
             false,
             option.disabled,
         )
         .on_press_maybe((!option.disabled).then_some(Selection::<Message>::Select(i)));
-        crate::staged::part(button, crate::staged::Part::MenuRow(i, data.len()))
-    }));
+        crate::staged::part(
+            identity.guard(button),
+            crate::staged::Part::MenuRow(i, data.len()),
+        )
+    });
     (panel(rows, false), labels)
 }
 
@@ -1408,8 +1455,14 @@ impl<'a, Value: Clone + PartialEq + 'a, Message: Clone + 'a> From<Select<'a, Val
             })
             .unwrap_or(0);
         let data = options.clone();
+        let selected = Rc::new(selected);
         menu.source = Some(RowSource::Select(Box::new(move || {
-            select_rows(&data, selected.as_ref(), &select.typography)
+            select_rows(
+                data.clone(),
+                selected.clone(),
+                &select.typography,
+                select.option_key.clone(),
+            )
         })));
         Element::from(menu).map(move |event| match event {
             Selection::Select(i) => {

@@ -879,6 +879,27 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
         if !self.enabled() && !(self.chip && self.interactive_content && !self.content_disabled) {
             return;
         }
+        // Match draw's clip, including the gap between a padded hit target
+        // and its surface. Leave focus and child lifecycle updates intact.
+        if !state.surface(layout.bounds()).intersects(viewport) {
+            state.pressed = false;
+            state.finger = None;
+            state.keyboard_pressed = false;
+            state.focus.key = None;
+            state.ripple = crate::ripple::PressRipple::new();
+            state.layer = Transition::new(0.0);
+            state.selection = Transition::standard(f32::from(self.selected));
+            state.selected_shape = Transition::standard(f32::from(
+                self.split.as_ref().map_or(self.selected, Side::open),
+            ));
+            state.shape = Transition::standard(f32::from(
+                self.split.is_some()
+                    && state.focus.focused
+                    && state.focus.visible
+                    && !state.focus.suppressed,
+            ));
+            return;
+        }
         let child_target = self.interactive_content
             && self.content.as_widget().mouse_interaction(
                 &tree.children[0],

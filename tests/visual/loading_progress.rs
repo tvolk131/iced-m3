@@ -4,6 +4,8 @@ use crate::{
 };
 use iced::{Color, Event, Length, Size, widget, window};
 
+mod scheduling;
+
 fn host(content: impl Into<Element<'static, Message>>) -> Element<'static, Message> {
     widget::stack![
         widget::row((0..20).map(|i| {
