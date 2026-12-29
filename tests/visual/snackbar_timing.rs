@@ -120,3 +120,131 @@ fn snackbar_timing_policy_changes_do_not_restart_the_countdown() {
     ui.at(24000);
     assert_eq!(ui.messages, [Message::Expired]);
 }
+
+fn actionable(notice: crate::snackbar::Snackbar<&'static str>) -> Element<'static, &'static str> {
+    crate::focus::scope(snackbar::host(
+        widget::container(crate::button("Before").on_press("before"))
+            .width(Length::Fill)
+            .height(Length::Fill),
+        Some(notice.on_dismiss("dismiss")),
+    ))
+}
+
+#[test]
+fn actionable_snackbar_waits_for_undo_or_explicit_dismissal() {
+    use super::input::key;
+    use iced::keyboard::key::Named;
+    for dismiss in [false, true] {
+        let view = || actionable(snackbar("Item deleted").action("Undo", "undo"));
+        let mut ui = Harness::configured(
+            view(),
+            Size::new(320., 160.),
+            Theme::light().reduced_motion(true),
+        );
+        ui.at(0);
+        ui.at(5000);
+        assert!(ui.messages.is_empty());
+        ui.tap_key(key(Named::Tab));
+        ui.tap_key(key(Named::Tab));
+        if dismiss {
+            ui.tap_key(key(Named::Tab));
+        }
+        ui.rebuild(view());
+        ui.at(10_000);
+        ui.tap_key(key(Named::Enter));
+        ui.at(15_000);
+        assert_eq!(ui.messages, [if dismiss { "dismiss" } else { "undo" }]);
+    }
+}
+
+#[test]
+fn explicit_action_timeout_pauses_for_keyboard_focus_and_resumes_remaining_time() {
+    use super::input::key;
+    use iced::keyboard::{Modifiers, key::Named};
+    let duration = std::time::Duration::from_secs(4);
+    for notice in [
+        snackbar("Saved").duration(duration).action("Undo", "undo"),
+        snackbar("Saved").action("Undo", "undo").duration(duration),
+    ] {
+        let mut ui = Harness::configured(actionable(notice), Size::new(320., 160.), Theme::light());
+        ui.at(0);
+        ui.at(1000);
+        ui.tap_key(key(Named::Tab));
+        ui.tap_key(key(Named::Tab));
+        ui.at(10_000);
+        assert!(ui.messages.is_empty());
+        ui.tap_key(key(Named::Tab).modifiers(Modifiers::SHIFT));
+        ui.at(12_999);
+        assert!(ui.messages.is_empty());
+        ui.at(13_000);
+        assert_eq!(ui.messages, ["dismiss"]);
+    }
+}
+
+#[test]
+fn cancelled_undo_click_does_not_keep_the_timeout_paused() {
+    let notice = snackbar("Saved")
+        .action("Undo", "undo")
+        .duration(std::time::Duration::from_secs(4));
+    let mut ui = Harness::configured(actionable(notice), Size::new(320., 160.), Theme::light());
+    ui.at(0);
+    let undo = ui.find("Undo").center();
+    ui.move_to(undo);
+    ui.down();
+    ui.at(1000);
+    ui.move_to((5., 5.));
+    ui.up();
+    ui.at(5000);
+    assert_eq!(ui.messages, ["dismiss"]);
+}
+
+#[test]
+#[ignore = "reference suite; run with --ignored"]
+fn visual_references_snackbar_keyboard_actions() {
+    use super::input::key;
+    use iced::keyboard::key::Named;
+    for dark in [false, true] {
+        let mut ui = Harness::new(
+            actionable(snackbar("Workspace duplicated").action("Undo", "undo")),
+            Size::new(320., 160.),
+            super::theme(dark).reduced_motion(true),
+        );
+        ui.at(0);
+        ui.tap_key(key(Named::Tab));
+        ui.tap_key(key(Named::Tab));
+        let prefix = super::themed_name("snackbar", dark);
+        ui.capture_at(5000, &format!("{prefix}/04-undo-focused"));
+        ui.tap_key(key(Named::Tab));
+        ui.capture_at(5100, &format!("{prefix}/05-close-focused"));
+    }
+}
+
+#[test]
+fn persistent_action_close_button_dismisses_once_without_clicking_through() {
+    let notice = snackbar("Deleted")
+        .duration(std::time::Duration::from_secs(1))
+        .action("Undo", "undo")
+        .persistent()
+        .on_dismiss("dismiss");
+    let mut ui = Harness::configured(
+        snackbar::host(
+            crate::button("Background")
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .on_press("background"),
+            Some(notice),
+        ),
+        Size::new(280., 160.),
+        Theme::light().reduced_motion(true),
+    );
+    ui.at(0);
+    ui.at(5000);
+    assert!(ui.messages.is_empty());
+    // The close button sits at the trailing edge, centered alongside Undo.
+    let center_y = ui.find("Undo").center_y();
+    ui.move_to((280. - 16. - 16. - 20., center_y));
+    ui.down();
+    ui.up();
+    ui.at(6000);
+    assert_eq!(ui.messages, ["dismiss"]);
+}

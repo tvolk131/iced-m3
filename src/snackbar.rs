@@ -7,6 +7,12 @@ use iced::advanced::{
 use iced::time::{Duration, Instant};
 use iced::{Color, Event, Length, Point, Rectangle, Renderer, Size, Vector, mouse, widget, window};
 
+enum Timeout {
+    Default,
+    After(Duration),
+    Persistent,
+}
+
 /// See the [rendered examples](crate::guide::components::snackbar).
 pub struct Snackbar<Message> {
     typography: crate::Typography,
@@ -14,11 +20,13 @@ pub struct Snackbar<Message> {
     id: u64,
     action: Option<(String, Message)>,
     dismiss: Option<Message>,
-    duration: Option<Duration>,
+    timeout: Timeout,
     pause_on_window_blur: bool,
     visible: bool,
 }
-/// A concise message. Add `on_dismiss` for automatic timeout; otherwise it persists.
+/// A concise message. With [`Snackbar::on_dismiss`], plain notices time out
+/// after four seconds and notices with an action stay until acted on or closed.
+/// Without a dismissal handler there is no timeout.
 /// The countdown continues while the window is unfocused by default; use
 /// [`Snackbar::pause_on_window_blur`] to opt into pausing.
 #[cfg_attr(iced_m3_doc_media, doc = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/generated/snackbar-primary.md")))]
@@ -29,7 +37,7 @@ pub fn snackbar<Message>(text: impl Into<String>) -> Snackbar<Message> {
         id: 0,
         action: None,
         dismiss: None,
-        duration: Some(Duration::from_secs(4)),
+        timeout: Timeout::Default,
         pause_on_window_blur: false,
         visible: true,
     }
@@ -50,16 +58,22 @@ impl<Message> Snackbar<Message> {
         self.id = id;
         self
     }
+    /// Keep an action available until activated or dismissed. Set [`Self::duration`]
+    /// explicitly to opt into a timeout, in either builder order.
     pub fn action(mut self, label: impl Into<String>, message: Message) -> Self {
         self.action = Some((label.into(), message));
         self
     }
+    /// Publish this message on timeout or when the user closes the notice.
+    /// Persistent notices with an action show a close button when this is set.
     pub fn on_dismiss(mut self, message: Message) -> Self {
         self.dismiss = Some(message);
         self
     }
+    /// Set the timeout for a notice with a dismissal handler. Keyboard focus on
+    /// the action pauses the timer while the window is active.
     pub fn duration(mut self, duration: Duration) -> Self {
-        self.duration = Some(duration);
+        self.timeout = Timeout::After(duration);
         self
     }
     /// Pause the dismissal countdown while the application window is unfocused.
@@ -75,8 +89,9 @@ impl<Message> Snackbar<Message> {
         self.pause_on_window_blur = pause;
         self
     }
+    /// Disable automatic dismissal, including a previously set duration.
     pub fn persistent(mut self) -> Self {
-        self.duration = None;
+        self.timeout = Timeout::Persistent;
         self
     }
 }
@@ -100,6 +115,12 @@ pub fn host<'a, Message: Clone + 'a>(
     notice: Option<Snackbar<Message>>,
 ) -> Element<'a, Message> {
     let notice = notice.map(|notice| {
+        let duration = match notice.timeout {
+            Timeout::Default if notice.action.is_none() => Some(Duration::from_secs(4)),
+            Timeout::After(duration) => Some(duration),
+            Timeout::Persistent | Timeout::Default => None,
+        }
+        .filter(|_| notice.dismiss.is_some());
         let mut row = widget::row![
             widget::container(
                 notice
@@ -120,6 +141,15 @@ pub fn host<'a, Message: Clone + 'a>(
                     .palette(|theme| (Color::TRANSPARENT, theme.colors.inverse_primary))
                     .on_press(message),
             );
+            if duration.is_none()
+                && let Some(dismiss) = &notice.dismiss
+            {
+                row = row.push(
+                    crate::icon_button(Element::new(crate::glyph::Glyph::Close))
+                        .palette(|theme| (Color::TRANSPARENT, theme.colors.inverse_on_surface))
+                        .on_press(dismiss.clone()),
+                );
+            }
         }
         let bar = crate::elevation::themed(
             widget::container(row)
@@ -142,7 +172,7 @@ pub fn host<'a, Message: Clone + 'a>(
             bar,
             text: notice.text,
             id: notice.id,
-            duration: notice.duration.filter(|_| notice.dismiss.is_some()),
+            duration,
             pause_on_window_blur: notice.pause_on_window_blur,
             dismiss: notice.dismiss,
             visible: notice.visible,
@@ -173,6 +203,21 @@ impl State {
         }
     }
 }
+// A pointer press also focuses a button. Only keyboard focus should keep
+// the timer paused after a cancelled click leaves the bar.
+#[derive(Default)]
+struct KeyboardFocus(bool);
+impl Operation for KeyboardFocus {
+    fn traverse(&mut self, visit: &mut dyn FnMut(&mut dyn Operation)) {
+        visit(self);
+    }
+    fn custom(&mut self, _: Option<&widget::Id>, _: Rectangle, state: &mut dyn std::any::Any) {
+        if let Some(focus) = state.downcast_ref::<crate::focus::Focus>() {
+            self.0 |= focus.focused && focus.visible;
+        }
+    }
+}
+
 impl<Message: Clone> Widget<Message, Theme, Renderer> for Host<'_, Message> {
     fn tag(&self) -> tree::Tag {
         tree::Tag::of::<State>()
@@ -332,6 +377,16 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Host<'_, Message> {
                 || (!state.inactive
                     && over
                     && !matches!(event, Event::Mouse(mouse::Event::CursorLeft)));
+            if !state.paused && !state.inactive && state.remaining.is_some() {
+                let mut focus = KeyboardFocus::default();
+                notice.bar.as_widget_mut().operate(
+                    &mut tree.children[1],
+                    layout.child(1),
+                    renderer,
+                    &mut focus,
+                );
+                state.paused = focus.0;
+            }
             if !state.paused && state.remaining.is_some_and(|remaining| remaining.is_zero()) {
                 state.expired = true;
                 if let Some(message) = &notice.dismiss {

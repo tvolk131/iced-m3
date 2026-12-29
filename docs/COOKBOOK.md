@@ -344,17 +344,23 @@ fn view(notice_id: Option<u64>) -> Element<'static, Message> {
 }
 ```
 
-Keep `snackbar::host` mounted. If the page also has dialogs, put it **inside**
-`dialog::modal(background, dialog, open)` or `dialog::stack`. The app
-owns the current `Option<Snackbar>`; clear it on the action or dismissal message.
-Increment `.id(...)` for each notification, including repeated identical text.
-The gallery checks that a dismissal ID matches the current notice before clearing
-it. Rebuilds preserve the remaining time. Hovering, deactivating the window or
-opening a root dialog pauses the timer. Use `.duration(...)` to adjust the
-four-second default, or `.persistent()` to opt out. Without `on_dismiss`, the
-notice persists. An action hides the notice and emits its action message once;
-it does not also emit the timeout message. No application timer or animation
-subscription is needed. Queueing/replacing notices belongs to the application.
+Keep `snackbar::host` mounted. If the page uses `dialog::modal` or
+`dialog::stack`, place the snackbar host inside it. Clear the current
+notice on either message. The action and dismissal each hide the
+bar and emit only their own message. Increment `.id(...)` for each notification,
+including repeated identical text. The gallery checks the ID before clearing a
+notice so an old dismissal cannot hide a newer one.
+
+Undo stays available until the user activates it or the close button provided
+by `.on_dismiss(...)`. Plain notices with a dismissal handler expire after four
+seconds. Set `.duration(...)` to time an action explicitly or `.persistent()`
+to turn off a timeout. Without a dismissal handler, notices persist.
+
+Rebuilding preserves the time remaining. Modal coverage, hovering in the
+active window and keyboard focus on the action in that window pause the timer.
+The timer continues during window blur unless you set
+`.pause_on_window_blur(true)`. The host schedules the countdown and animation.
+The application owns queueing and replacement.
 
 ## Component composition
 

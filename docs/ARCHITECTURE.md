@@ -108,15 +108,17 @@ an action on an already selected value. Groups only arrange controlled radios;
 there is no independent hidden group selection.
 
 The snackbar host preserves its background tree. A notice identity (ID, text and
-duration) resets the timer; ordinary application rebuilds do not. The host requests
-a future deadline and pauses elapsed time while hovered or unfocused. Actions
-and timeouts publish once. Pointer events over the bar are forwarded to the
-background with an unavailable cursor and discarded messages, so covered content
-clears an earlier gesture without clicking through. Keyboard editing remains
-functional while hovering the bar. The outer modal host suspends the snackbar
-with its existing synthetic Unfocused event and now sends a matching Focused event
-when closing in an active window. This resumes deadlines without restoring field
-focus or replaying input.
+resolved duration) resets the timer on change. Rebuilds preserve the remaining
+time for the same notice. Actions persist by default and have a close button
+when a dismissal handler is present. Timed notices pause on modal coverage,
+active-window hover or keyboard focus on the action. Window blur pauses only
+when requested. Activation, dismissal and timeout each publish once.
+Pointer events over the bar reach the background with an unavailable cursor
+and discarded messages, so covered content clears an earlier gesture without
+clicking through. Keyboard editing remains functional while hovering the bar.
+The outer modal host suspends the snackbar with a synthetic Unfocused event
+and sends a matching Focused event when closing in an active window. This
+resumes deadlines without restoring field focus or replaying input.
 
 The host draws the complete snackbar in a separate foreground renderer layer.
 This preserves ordering between the background's text batches and the notice's
