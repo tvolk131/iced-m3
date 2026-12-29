@@ -203,14 +203,43 @@ fn details(open: bool, height: f32) -> Element<'static, Message> {
 ```
 
 Use `icon(svg_handle)` with centered artwork in a square SVG view box. Supply
-24×24 logical-pixel icons for small, regular and extended FABs; use
-`fab(icon(svg_handle).size(36)).size(FabSize::Large)` for a large FAB. Extended
-FABs keep their 24×24 icon and 56px height when collapsed. Custom widgets remain
+24px artwork for small, regular and baseline extended FABs, 28px for medium
+and 36px for large. Custom widgets remain
 supported, but the FAB centers the supplied layout box without scaling the artwork
 or adjusting its optical alignment. Text glyphs such as `text("+")` can look
 off-center because of their font baseline and line height. The app owns placement,
 including any floating stack.
 See sheet and FAB behavior, tokens, and limits (`docs/SHEETS.md` in the source checkout).
+
+## Expressive workspace actions
+
+Keep both parts of Save available to keyboard users. Place the most important
+toolbar actions first so the others move into the menu on small windows.
+
+```rust
+use iced::widget::{column, svg::Handle};
+use iced_m3::{Element, FabSize, MenuItem, Recipe, SplitButton, ToolbarAction,
+    action_toolbar, extended_fab, focus, icon};
+
+#[derive(Clone)]
+enum Message { Create, Save, SaveCopy, Pin, Share }
+
+fn actions(add: Handle, pin: Handle, share: Handle, pinned: bool, expanded: bool)
+    -> Element<'static, Message>
+{
+    let size = FabSize::Medium;
+    let create = extended_fab(icon(add).size(size.icon_size()), "Create")
+        .size(size).recipe(Recipe::Expressive).accent(true)
+        .extended(expanded).on_press(Message::Create);
+    let save = SplitButton::new("Save", Message::Save,
+        [MenuItem::new("Save a copy", Message::SaveCopy)]);
+    let tools = action_toolbar([
+        ToolbarAction::new("Pin", icon(pin), Message::Pin).selected(pinned),
+        ToolbarAction::new("Share", icon(share), Message::Share),
+    ]).floating(true).vibrant(true);
+    focus::scope(column![create, save, tools].spacing(16))
+}
+```
 
 ## Navigation and list composition
 

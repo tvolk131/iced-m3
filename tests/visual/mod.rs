@@ -13,6 +13,7 @@ mod dialog_actions;
 mod dialog_regressions;
 mod doc_media;
 mod expressive;
+mod expressive_actions;
 mod expressive_fields;
 mod expressive_sliders;
 mod fidelity;

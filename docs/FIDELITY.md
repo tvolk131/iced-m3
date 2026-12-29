@@ -8,6 +8,9 @@ The following changes supersede the September findings below.
 - [Button groups](https://m3.material.io/components/button-groups/specs) use
   size-specific spacing for standard groups and shape-only feedback for
   connected groups. See [group sizing and overrides](EXPRESSIVE.md).
+- [Expressive actions](EXPRESSIVE.md#expressive-actions) include the 80px FAB,
+  matching extended sizes, accent fills, pinned FAB menu controls, five
+  split-button sizes and adaptive toolbars. The older layouts remain available.
 - [App bars](https://m3.material.io/components/app-bars/overview) use fill for
   scroll separation. [List items](https://m3.material.io/components/lists/specs)
   align at the top at three rendered lines or 88px. Both use the

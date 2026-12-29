@@ -33,8 +33,8 @@ Native accessibility and automatic RTL layout remain [open](LIMITATIONS.md).
   [filter, input and people chips](SEARCH.md#chips), and examples of
   extra-small button alternatives. Check single and multiline editing,
   selection, read-only values, counters and suggestions.
-- [ ] **5. Actions.** Coordinate FAB and extended FAB sizes and colors, FAB
-  menus, split button states and sizing, and toolbar variants and overflow.
+- [x] **5. Actions.** Coordinate [FAB and extended FAB sizes and colors](SHEETS.md#floating-actions),
+  [FAB menus, split button states and toolbar overflow](EXPRESSIVE.md#expressive-actions).
 - [ ] **6. Navigation and collections.** Add adaptive bars and rails, flexible
   app bars and search, segmented lists and vertical menu variants. Preserve
   keyboard and multi-selection behavior.

@@ -1,6 +1,7 @@
 //! Buttons with separate hover feedback and bounded pointer-origin press ripples.
 use crate::{
     Element, Theme,
+    expressive::split::{self, Side},
     motion::Transition,
     theme::{alpha, mix},
     tokens::{self, Motion},
@@ -194,6 +195,7 @@ pub struct Button<'a, Message> {
     motion_scheme: Option<crate::MotionScheme>,
     pressed_roles: Option<[crate::ShapeScale; 4]>,
     grouped: bool,
+    split: Option<Side>,
     group_compression: (f32, f32),
     target_size: TargetSize,
     remove_target: bool,
@@ -216,6 +218,7 @@ pub struct Button<'a, Message> {
     content_disabled: bool,
     feedback_bounds: Option<fn(Layout<'_>) -> Rectangle>,
     min_height: f32,
+    min_width: f32,
     segment: bool,
     corners: Option<iced::border::Radius>,
     corner_roles: Option<[crate::ShapeScale; 4]>,
@@ -254,6 +257,7 @@ impl<'a, Message: 'a> Button<'a, Message> {
             motion_scheme: None,
             pressed_roles: None,
             grouped: false,
+            split: None,
             group_compression: (0.0, 0.0),
             target_size: TargetSize::Compact,
             remove_target: false,
@@ -275,6 +279,7 @@ impl<'a, Message: 'a> Button<'a, Message> {
             interactive_content: false,
             content_disabled: false,
             feedback_bounds: None,
+            min_width: 0.,
             min_height: tokens::size::BUTTON,
             segment: false,
             corners: None,
@@ -575,6 +580,15 @@ impl<'a, Message: 'a> Button<'a, Message> {
         self.outline_color = Some(Box::new(color));
         self
     }
+    pub(crate) fn split_side(mut self, side: Side) -> Self {
+        self.split = Some(side);
+        self.expressive = Some(false);
+        self
+    }
+    pub(crate) fn minimum_width(mut self, width: f32) -> Self {
+        self.min_width = width;
+        self
+    }
     pub(crate) fn minimum_height(mut self, height: f32) -> Self {
         self.min_height = height;
         self
@@ -703,7 +717,16 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
         padding.right = (right + left.min(0.0)).max(0.0);
         let dimensions = self.dimensions();
         let minimum = self.minimum_target();
+        // A shrinking row measures the label first. Reserve the menu width
+        // before measuring it, sharing the space if both halves cannot fit.
+        let limits = if let Some(Side::Leading(trailing)) = self.split {
+            let width = limits.max().width;
+            limits.max_width(width - trailing.min(width / 2.))
+        } else {
+            *limits
+        };
         let visual_limits = limits
+            .min_width(self.min_width)
             .min_height(match dimensions.height {
                 Length::Fixed(h) => h,
                 _ => self.min_height,
@@ -963,7 +986,29 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
             }
             _ => {}
         }
-        if state.shape_enabled.get() || self.grouped {
+        if let Some(side) = &self.split {
+            let motion = state.motion.get();
+            let active = over
+                || state.pressed
+                || (state.focus.focused && state.focus.visible && !state.focus.suppressed);
+            let changed = state.shape.set_motion(
+                f32::from(self.enabled() && active),
+                now,
+                motion.short,
+                motion.spatial(crate::MotionSpeed::Fast),
+            );
+            // The split arrow always uses Standard spatial motion, even in
+            // an Expressive theme. Zero duration still settles immediately.
+            let rotated = state.selected_shape.set_motion(
+                f32::from(side.open()),
+                now,
+                motion.medium,
+                Some(crate::MotionScheme::standard().fast_spatial),
+            );
+            if state.shape.tick(now) | state.selected_shape.tick(now) | changed | rotated {
+                shell.request_redraw();
+            }
+        } else if state.shape_enabled.get() || self.grouped {
             let motion = state.motion.get();
             let changed = state.shape.set_motion(
                 f32::from(state.pressed),
@@ -1050,6 +1095,11 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
         let c = theme.colors;
         let enabled = self.enabled() || (self.interactive_content && !self.content_disabled);
         let focused = state.focus.focused && state.focus.visible && !state.focus.suppressed;
+        let split_open = if matches!(self.split, Some(Side::Trailing(_))) {
+            state.selected_shape.value.clamp(0., 1.)
+        } else {
+            0.
+        };
         let layer_opacity = if focused {
             if self.icon && self.variant == ButtonVariant::Outlined {
                 tokens::state::OUTLINED_ICON_FOCUS
@@ -1063,6 +1113,7 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
             .card
             .is_some_and(|(_, disabled, dragged)| dragged && !disabled);
         let enabled = enabled || dragged;
+        let layer_opacity = layer_opacity.max(tokens::state::PRESSED * split_open);
         let layer_opacity = if dragged {
             tokens::state::DRAGGED
         } else {
@@ -1246,6 +1297,15 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
                 bottom_right: shrink(radius.bottom_right, pressed.bottom_right),
             };
         }
+        if let Some(side) = &self.split {
+            radius = side.radius(
+                self.size.unwrap_or_default(),
+                theme.shapes,
+                bounds,
+                state.shape.value,
+                split_open,
+            );
+        }
         let border = Border {
             radius,
             width: if self.chip && self.variant == ButtonVariant::Elevated {
@@ -1384,21 +1444,32 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
                     &state.ripple_image,
                 );
             }
-            self.content.as_widget().draw(
-                &tree.children[0],
-                renderer,
-                theme,
-                &renderer::Style {
-                    // Keep the disabled foreground's alpha: the renderer must
-                    // blend it over this button's actual parent/container. An
-                    // opaque sRGB mix against the page surface nearly vanishes
-                    // on raised dark surfaces with wgpu's linear compositing.
-                    text_color: foreground,
-                },
-                layout.children().next().unwrap(),
-                cursor,
-                &clip,
-            );
+            if matches!(self.split, Some(Side::Trailing(_))) {
+                split::arrow(
+                    renderer,
+                    self.size.unwrap_or_default(),
+                    bounds,
+                    foreground,
+                    split_open,
+                    clip,
+                );
+            } else {
+                self.content.as_widget().draw(
+                    &tree.children[0],
+                    renderer,
+                    theme,
+                    &renderer::Style {
+                        // Keep the disabled foreground's alpha: the renderer must
+                        // blend it over this button's actual parent/container. An
+                        // opaque sRGB mix against the page surface nearly vanishes
+                        // on raised dark surfaces with wgpu's linear compositing.
+                        text_color: foreground,
+                    },
+                    layout.children().next().unwrap(),
+                    cursor,
+                    &clip,
+                );
+            }
             if enabled && state.focus.focused && state.focus.visible && !state.focus.suppressed {
                 renderer.fill_quad(
                     renderer::Quad {

@@ -1,12 +1,17 @@
-//! Baseline Material floating action buttons, composed from the shared button.
+//! Material floating action buttons, composed from the shared button.
 use crate::{Button, Element, Theme, TypeScale, tokens};
 use iced::{Alignment, Length, widget};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum FabSize {
+    /// Legacy compact 40px icon-only FAB.
     Small,
+    /// 56px, also called Small in the Expressive extended FAB family.
     #[default]
     Regular,
+    /// 80px with 28px artwork.
+    Medium,
+    /// 96px with 36px artwork.
     Large,
 }
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -16,6 +21,60 @@ pub enum FabColor {
     Secondary,
     Tertiary,
     Surface,
+}
+impl FabSize {
+    /// Visible height and collapsed width in logical pixels.
+    pub const fn dimension(self) -> f32 {
+        match self {
+            Self::Small => tokens::size::FAB_SMALL,
+            Self::Regular => tokens::size::FAB,
+            Self::Medium => 80.,
+            Self::Large => tokens::size::FAB_LARGE,
+        }
+    }
+    /// Artwork size for the passive icon slot.
+    pub const fn icon_size(self) -> f32 {
+        match self {
+            Self::Small | Self::Regular => 24.,
+            Self::Medium => 28.,
+            Self::Large => 36.,
+        }
+    }
+    pub(crate) fn shape(self) -> crate::ShapeScale {
+        match self {
+            Self::Small => crate::ShapeScale::Medium,
+            Self::Regular => crate::ShapeScale::Large,
+            Self::Medium => crate::ShapeScale::LargeIncreased,
+            Self::Large => crate::ShapeScale::ExtraLarge,
+        }
+    }
+}
+
+impl FabColor {
+    pub(crate) fn palette(
+        self,
+        theme: &Theme,
+        accent: bool,
+        lowered: bool,
+    ) -> (iced::Color, iced::Color) {
+        let c = theme.colors;
+        match self {
+            Self::Primary if accent => (c.primary, c.on_primary),
+            Self::Secondary if accent => (c.secondary, c.on_secondary),
+            Self::Tertiary if accent => (c.tertiary, c.on_tertiary),
+            Self::Primary => (c.primary_container, c.on_primary_container),
+            Self::Secondary => (c.secondary_container, c.on_secondary_container),
+            Self::Tertiary => (c.tertiary_container, c.on_tertiary_container),
+            Self::Surface => (
+                if lowered {
+                    c.surface_container_low
+                } else {
+                    c.surface_container_high
+                },
+                c.primary,
+            ),
+        }
+    }
 }
 /// A primary action with passive icon content and optional label. The app owns
 /// placement; use ordinary iced layout/stack widgets to float it over content.
@@ -27,6 +86,8 @@ pub struct Fab<'a, Message> {
     label: Option<widget::text::Fragment<'a>>,
     size: FabSize,
     color: FabColor,
+    recipe: crate::Recipe,
+    accent: bool,
     action: Option<Message>,
     disabled: bool,
     extended: bool,
@@ -45,8 +106,8 @@ pub struct Fab<'a, Message> {
 /// ```
 ///
 /// Supply passive icon content sized to **24×24 logical pixels** for Small or
-/// Regular (the default), or **36×36** for Large. Custom widgets are supported;
-/// the FAB centers their layout box without scaling their artwork or correcting
+/// Regular (the default), **28×28** for Medium or **36×36** for Large.
+/// The FAB centers the layout box without scaling the artwork or correcting
 /// its optical alignment. Text glyphs such as `text("+")` can look off-center
 /// because font baselines and line heights do not center the visible ink.
 /// SVG artwork should be centered within a square view box.
@@ -59,6 +120,8 @@ pub fn fab<'a, Message: 'a>(icon: impl Into<Element<'a, Message>>) -> Fab<'a, Me
         label: None,
         size: FabSize::Regular,
         color: FabColor::Primary,
+        recipe: crate::Recipe::Baseline,
+        accent: false,
         action: None,
         disabled: false,
         extended: true,
@@ -76,10 +139,10 @@ pub fn fab<'a, Message: 'a>(icon: impl Into<Element<'a, Message>>) -> Fab<'a, Me
 ///     .on_press(()).into();
 /// ```
 ///
-/// Supply passive icon content sized to **24×24 logical pixels**, including when
-/// collapsed with [`Fab::extended(false)`](Fab::extended). The button is 56 logical
-/// pixels tall and uses LabelLarge typography. Custom widgets are supported;
-/// the FAB centers their layout box without scaling their artwork or correcting
+/// Baseline extended FABs are 56px tall with a 24px icon and LabelLarge text.
+/// For Expressive sizes, use [`FabSize::icon_size`] to size the icon, including
+/// when collapsed with [`Fab::extended(false)`](Fab::extended).
+/// The FAB centers the layout box without scaling the artwork or correcting
 /// its optical alignment. Text glyphs such as `text("+")` can look off-center
 /// because font baselines and line heights do not center the visible ink.
 /// SVG artwork should be centered within a square view box.
@@ -94,6 +157,17 @@ pub fn extended_fab<'a, Message: 'a>(
     }
 }
 impl<'a, Message: 'a> Fab<'a, Message> {
+    /// Choose coordinated Expressive sizing and spacing for extended actions.
+    pub fn recipe(mut self, recipe: crate::Recipe) -> Self {
+        self.recipe = recipe;
+        self
+    }
+    /// Use the accent and on-accent roles for the chosen color family.
+    /// The default uses container roles. Surface ignores this option.
+    pub fn accent(mut self, accent: bool) -> Self {
+        self.accent = accent;
+        self
+    }
     /// Reserve a minimum interaction area around the visible control.
     pub fn target_size(mut self, size: crate::TargetSize) -> Self {
         self.target_size = size;
@@ -104,19 +178,17 @@ impl<'a, Message: 'a> Fab<'a, Message> {
         self
     }
     /// Animate showing or hiding an extended FAB's label. Keep the widget in
-    /// the tree and change this flag to expand or collapse it. The icon remains
-    /// 24 logical pixels and the button remains 56 logical pixels tall.
+    /// the tree and change this flag to expand or collapse it at the same height.
     /// This has no effect on an icon-only [`fab`].
     pub fn extended(mut self, extended: bool) -> Self {
         self.extended = extended;
         self
     }
-    /// Set the icon-only button size. Supply a 24×24 logical-pixel icon for
-    /// [`FabSize::Small`] or [`FabSize::Regular`], or 36×36 for [`FabSize::Large`]
-    /// (for example, `fab(icon(handle).size(36)).size(FabSize::Large)`).
-    /// This changes the button dimensions, not the supplied artwork's size.
-    /// Extended FABs always use Regular dimensions and a 24×24 icon, even when
-    /// their label is collapsed; this setting has no effect on them.
+    /// Set the button size. Custom artwork keeps its size. With the Expressive
+    /// recipe extended buttons use Regular, Medium and Large. Legacy Small
+    /// maps to Regular for a labeled action. Baseline extended buttons keep
+    /// the original 56px layout for all legacy size choices. Medium always
+    /// uses the new 80px layout.
     pub fn size(mut self, size: FabSize) -> Self {
         self.size = size;
         self
@@ -148,26 +220,39 @@ impl<'a, Message: 'a> Fab<'a, Message> {
 }
 impl<'a, Message: Clone + 'a> From<Fab<'a, Message>> for Element<'a, Message> {
     fn from(value: Fab<'a, Message>) -> Self {
-        let size = if value.label.is_some() {
+        let expressive = value.recipe == crate::Recipe::Expressive || value.size == FabSize::Medium;
+        let size = if value.label.is_some() && (!expressive || value.size == FabSize::Small) {
             FabSize::Regular
         } else {
             value.size
         };
-        let (dimension, radius, icon_size) = match size {
-            FabSize::Small => (tokens::size::FAB_SMALL, crate::ShapeScale::Medium, 24.0),
-            FabSize::Regular => (tokens::size::FAB, crate::ShapeScale::Large, 24.0),
-            FabSize::Large => (tokens::size::FAB_LARGE, crate::ShapeScale::ExtraLarge, 36.0),
+        let dimension = size.dimension();
+        let icon_size = size.icon_size();
+        let (role, inset, gap, extra) = match size {
+            FabSize::Medium => (TypeScale::TitleLarge, 26., 12., 0.),
+            FabSize::Large => (TypeScale::HeadlineSmall, 28., 16., 0.),
+            _ if expressive => (TypeScale::LabelLarge, 16., 8., 0.),
+            _ => (TypeScale::LabelLarge, 16., 12., 4.),
         };
         let icon = widget::container(value.icon)
             .center_x(icon_size)
             .center_y(icon_size);
         let extended = value.label.is_some();
         let content: Element<'a, Message> = if let Some(label) = value.label {
-            let label = value.typography.text(label, TypeScale::LabelLarge);
+            let label = value.typography.text(label, role);
+            let label = if expressive {
+                label.wrapping(widget::text::Wrapping::None)
+            } else {
+                label
+            };
             widget::row![
                 icon,
                 crate::reveal::reveal(
-                    widget::row![widget::space().width(12), label, widget::space().width(4)],
+                    widget::row![
+                        widget::space().width(gap),
+                        label,
+                        widget::space().width(extra)
+                    ],
                     value.extended,
                     true
                 )
@@ -178,46 +263,36 @@ impl<'a, Message: Clone + 'a> From<Fab<'a, Message>> for Element<'a, Message> {
         } else {
             icon.into()
         };
-        Button::new(content)
+        let button = Button::new(content)
             .target_size(value.target_size)
             .width(if extended {
                 Length::Shrink
             } else {
                 Length::Fixed(dimension)
-            })
-            .height(dimension)
+            });
+        let button = if extended && expressive {
+            button.minimum_width(dimension).minimum_height(dimension)
+        } else {
+            button.height(dimension)
+        };
+        button
             .padding(if extended {
                 iced::Padding {
                     top: 0.0,
                     bottom: 0.0,
-                    left: 16.0,
-                    right: 16.0,
+                    left: inset,
+                    right: inset,
                 }
             } else {
                 iced::Padding::ZERO
             })
-            .shape_role(radius)
+            .shape_role(size.shape())
             .elevated_style()
             .elevation_levels(
                 if value.lowered { 1 } else { 3 },
                 if value.lowered { 2 } else { 4 },
             )
-            .palette(move |theme: &Theme| {
-                let c = theme.colors;
-                match value.color {
-                    FabColor::Primary => (c.primary_container, c.on_primary_container),
-                    FabColor::Secondary => (c.secondary_container, c.on_secondary_container),
-                    FabColor::Tertiary => (c.tertiary_container, c.on_tertiary_container),
-                    FabColor::Surface => (
-                        if value.lowered {
-                            c.surface_container_low
-                        } else {
-                            c.surface_container_high
-                        },
-                        c.primary,
-                    ),
-                }
-            })
+            .palette(move |theme| value.color.palette(theme, value.accent, value.lowered))
             .on_press_maybe(value.action)
             .disabled(value.disabled)
             .into()

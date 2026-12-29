@@ -8,6 +8,7 @@ use iced::{Color, Length, Rectangle, Renderer, Size, mouse};
 
 /// A square SVG icon, 24 logical pixels by default. Use a square SVG view box.
 /// Its color (including disabled-state alpha) comes from the enclosing component.
+#[derive(Clone)]
 pub struct Icon {
     handle: svg::Handle,
     size: f32,

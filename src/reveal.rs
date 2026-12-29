@@ -117,6 +117,9 @@ impl<Message> Widget<Message, Theme, Renderer> for Reveal<'_, Message> {
         }
         if state.cancel {
             state.cancel = false;
+            // The closed subtree no longer participates in focus traversal.
+            // Drop its old focus before a later reopen can expose it again.
+            crate::focus::clear(&mut self.content, &mut t.children[0], l.child(0), r);
             let mut ignored = Vec::new();
             self.content.as_widget_mut().update(
                 &mut t.children[0],

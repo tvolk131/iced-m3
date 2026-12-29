@@ -22,6 +22,7 @@ Measurements below are in logical pixels.
 | Bottom sheet | Modal by default, centered, maximum 640px width, requested height 480px, surface-container-low, 28px upper corners, elevation 1 |
 | Small FAB | 40×40px container, 12px corners, 24px icon slot |
 | Regular FAB | 56×56px container, 16px corners, 24px icon slot |
+| Medium FAB | 80×80px container, 20px corners, 28px icon slot |
 | Large FAB | 96×96px container, 28px corners, 36px icon slot |
 | Extended FAB | 56px height, natural width, 16px corners, 24px icon, 12px icon/label gap, LabelLarge type, 16px leading and 20px trailing padding |
 
@@ -72,6 +73,23 @@ the callback disables the FAB. The small FAB defaults to a compact 40px box.
 Use [`.target_size(TargetSize::Touch)`](THEMING.md#interaction-targets) to
 reserve 48px. Extended FABs accept `.extended(bool)` to animate the label.
 
+Use `.accent(true)` with Primary, Secondary or Tertiary for solid fills and
+matching on-accent foregrounds. Surface keeps its original color pairing.
+The [Expressive extended FAB](https://m3.material.io/components/extended-fab/specs)
+uses the following sizes with `.recipe(Recipe::Expressive)`.
+
+| `FabSize` | Height and collapsed width | Artwork | Label | Side padding | Gap |
+| --- | ---: | ---: | --- | ---: | ---: |
+| Regular | 56 | 24 | LabelLarge | 16 | 8 |
+| Medium | 80 | 28 | TitleLarge | 26 | 12 |
+| Large | 96 | 36 | HeadlineSmall | 28 | 16 |
+
+Regular corresponds to Google's small extended FAB. The crate reserves
+`FabSize::Small` for the original 40px icon-only button and maps it to Regular
+when labeled. Baseline extended actions keep their original 56px layout for
+the pre-existing sizes. Choosing the new Medium size always uses the 80px
+recipe. See [FAB menu placement and focus](EXPRESSIVE.md#floating-actions).
+
 ## Persistent visibility and motion
 
 Construct `sheet::host(background, side_sheet(content).open(is_open))` on every
@@ -120,8 +138,8 @@ Files scroll area reserves room for its floating action.
 Keep the sheet host in a bounded region. Swipe velocity, predictive back and
 native screen-reader integration remain outside the current implementation.
 For FAB content, prefer `icon(svg_handle)` with centered artwork in a square
-SVG view box. Use 24×24 logical pixels for small, regular and extended FABs,
-or `.size(36)` for large FABs. Custom children are passive and sized
+SVG view box. Use `icon(svg_handle).size(size.icon_size())` for the chosen
+size and 24px for baseline extended actions. Custom children are passive and sized
 by the caller. The FAB centers their layout box without scaling the artwork or
 adjusting its optical alignment. A text glyph's baseline and line height can make
 its visible ink look off-center.
