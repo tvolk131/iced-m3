@@ -29,9 +29,10 @@ Native accessibility and automatic RTL layout remain [open](LIMITATIONS.md).
 
 ## Component families
 
-- [ ] **4. Fields and chips.** Add Expressive fields and selects, updated
-  filter, input and people chips, and examples of small button alternatives.
-  Check editing, selection, read-only values, counters and suggestions.
+- [x] **4. Fields and chips.** Add [Expressive fields and selects](FIELDS.md),
+  [filter, input and people chips](SEARCH.md#chips), and examples of
+  extra-small button alternatives. Check single and multiline editing,
+  selection, read-only values, counters and suggestions.
 - [ ] **5. Actions.** Coordinate FAB and extended FAB sizes and colors, FAB
   menus, split button states and sizing, and toolbar variants and overflow.
 - [ ] **6. Navigation and collections.** Add adaptive bars and rails, flexible

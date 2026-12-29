@@ -150,7 +150,7 @@ doc_examples! {
     text_field {
         title: "Text field", size: (360.0, 144.0), scale: 2, budget: 500_000,
         compare: false, animated: true, variants_size: (360.0, 604.0),
-        caption: "A programmatic value change raises the floating label, then clearing the value returns it. This demonstrates label motion rather than typing or caret blinking.",
+        caption: "A programmatic value change raises the floating label, then clearing the value returns it. The last field in the variants below uses the Expressive filled style with a character counter.",
         view: fn view(value: &str, error: bool, disabled: bool) -> Element<'_, Message> {
             let field = text_field("Workspace name", value)
                 .on_input(Message::Input)
@@ -162,6 +162,8 @@ doc_examples! {
         variants: || widget::column![
             view("", false, false), view("Studio workspace", false, false),
             view("", true, false), view("Managed workspace", false, true),
+            text_field("Workspace name", "Studio").recipe(Recipe::Expressive)
+                .variant(TextFieldVariant::Filled).character_counter(24).on_input(Message::Input),
         ].spacing(16).into(),
     }
     dialog {
@@ -260,14 +262,19 @@ doc_examples! {
     filter_chip {
         title: "Chips", size: (200.0, 96.0), scale: 2, budget: 300_000,
         compare: false, animated: true, variants_size: (360.0, 400.0),
-        caption: "Toggle the filter twice. Its check slot is reserved so neighboring chips do not move during selection.",
+        caption: "Toggle the baseline filter twice. Its check slot keeps neighboring chips in place. The last row below shows Expressive filters before and after selection.",
         view: fn view(selected: bool, disabled: bool) -> Element<'static, Message> {
             filter_chip("Unread", selected).disabled(disabled).on_press(Message::Toggle(!selected)).into()
         },
         make: |s| view(s.active, false),
         variants: || widget::column![assist_chip("Assist").on_press(Message::Action),
             suggestion_chip("Suggestion").on_press(Message::Action), view(true, false),
-            input_chip("Teammate").on_press(Message::Action).on_remove(Message::Dismiss), view(false, true)].spacing(16).into(),
+            input_chip("Teammate").on_press(Message::Action).on_remove(Message::Dismiss), view(false, true),
+            widget::row![
+                filter_chip("Unread", false).recipe(Recipe::Expressive).on_press(Message::Toggle(true)),
+                filter_chip("Unread", true).recipe(Recipe::Expressive).on_press(Message::Toggle(false)),
+            ].spacing(12),
+        ].spacing(16).into(),
     }
     badge {
         title: "Badges", size: (240.0, 96.0), scale: 2, budget: 100_000,

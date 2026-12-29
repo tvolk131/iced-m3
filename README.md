@@ -68,7 +68,7 @@ Omitting a control's callback disables it.
 | Area | Includes |
 | --- | --- |
 | Actions | Buttons, icon buttons, FABs, chips, segmented buttons |
-| Input | Text fields, checkboxes, switches, radios, selects, sliders, date/time pickers |
+| Input | Text fields, multiline editors, checkboxes, switches, radios, selects, sliders, date/time pickers |
 | Navigation | App bars, tabs, navigation bars/rails, search, menus |
 | Content and feedback | Cards, lists, carousels, dialogs, sheets, snackbars, tooltips, badges, progress and loading indicators |
 | Foundations | Typography, surfaces, dividers, accent colors, elevation, reduced motion |

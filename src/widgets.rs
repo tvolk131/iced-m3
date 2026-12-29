@@ -44,8 +44,8 @@ impl Theme {
 }
 
 impl Widgets {
-    /// Choose the default recipe for single and range sliders. Per-widget
-    /// recipes take precedence. This leaves other component types unchanged.
+    /// Choose the layout for sliders, fields, selects and selectable chips.
+    /// An explicit choice on a component takes precedence.
     pub fn recipe(mut self, recipe: Recipe) -> Self {
         self.recipe = recipe;
         self
@@ -77,7 +77,7 @@ impl Widgets {
         label: impl widget::text::IntoFragment<'a>,
         selected: bool,
     ) -> Button<'a, Message> {
-        crate::components::chip_with_typography(label, selected, &self.typography)
+        crate::components::chip_with_typography(label, selected, &self.typography, self.recipe)
             .target_size(self.target_size)
     }
 
@@ -167,7 +167,9 @@ impl Widgets {
         label: &str,
         value: &str,
     ) -> TextField<'a, Message> {
-        date_input(label, value).with_typography(self.typography.clone())
+        date_input(label, value)
+            .with_typography(self.typography.clone())
+            .recipe(self.recipe)
     }
 
     pub fn time_input<'a, Message: Clone + 'a>(
@@ -175,7 +177,9 @@ impl Widgets {
         label: &str,
         value: &str,
     ) -> TextField<'a, Message> {
-        time_input(label, value).with_typography(self.typography.clone())
+        time_input(label, value)
+            .with_typography(self.typography.clone())
+            .recipe(self.recipe)
     }
     pub fn typography<'a>(
         &self,
@@ -232,7 +236,20 @@ impl Widgets {
         label: &str,
         value: &str,
     ) -> TextField<'a, Message> {
-        text_field(label, value).with_typography(self.typography.clone())
+        text_field(label, value)
+            .with_typography(self.typography.clone())
+            .recipe(self.recipe)
+    }
+
+    /// Construct an application-owned multiline editor.
+    pub fn text_area<'a, Message: Clone + 'a>(
+        &self,
+        label: &str,
+        content: &'a widget::text_editor::Content,
+    ) -> crate::TextArea<'a, Message> {
+        crate::text_area(label, content)
+            .with_typography(self.typography.clone())
+            .recipe(self.recipe)
     }
 
     pub fn assist_chip<'a, Message>(&self, label: impl Into<String>) -> Chip<'a, Message> {
@@ -253,12 +270,14 @@ impl Widgets {
         selected: bool,
     ) -> Chip<'a, Message> {
         filter_chip(label, selected)
+            .recipe(self.recipe)
             .with_typography(self.typography.clone())
             .target_size(self.target_size)
     }
 
     pub fn input_chip<'a, Message>(&self, label: impl Into<String>) -> Chip<'a, Message> {
         input_chip(label)
+            .recipe(self.recipe)
             .with_typography(self.typography.clone())
             .target_size(self.target_size)
     }
@@ -349,7 +368,9 @@ impl Widgets {
         options: impl IntoIterator<Item = SelectOption<Value>>,
         selected: Option<Value>,
     ) -> Select<'a, Value, Message> {
-        select(label, options, selected).with_typography(self.typography.clone())
+        select(label, options, selected)
+            .with_typography(self.typography.clone())
+            .recipe(self.recipe)
     }
 
     pub fn date_picker<'a, Message>(

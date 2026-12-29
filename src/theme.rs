@@ -345,6 +345,19 @@ impl widget::text_input::Catalog for Theme {
         class(self, status)
     }
 }
+impl widget::text_editor::Catalog for Theme {
+    type Class<'a> = widget::text_editor::StyleFn<'a, Self>;
+    fn default<'a>() -> Self::Class<'a> {
+        Box::new(|t, status| widget::text_editor::default(&t.iced(), status))
+    }
+    fn style(
+        &self,
+        class: &Self::Class<'_>,
+        status: widget::text_editor::Status,
+    ) -> widget::text_editor::Style {
+        class(self, status)
+    }
+}
 impl widget::scrollable::Catalog for Theme {
     type Class<'a> = widget::scrollable::StyleFn<'a, Self>;
     fn default<'a>() -> Self::Class<'a> {

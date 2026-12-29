@@ -84,6 +84,8 @@ struct Gallery {
     calendar_input: bool,
     editor_name: String,
     editor_note: String,
+    location: String,
+    review_notes: widget::text_editor::Content,
     dialog_kind: u8,
     reduced_motion: bool,
     high_contrast: bool,
@@ -178,6 +180,10 @@ impl Default for Gallery {
             calendar_input: false,
             editor_name: String::new(),
             editor_note: String::new(),
+            location: "Portland".into(),
+            review_notes: widget::text_editor::Content::with_text(
+                "Invite the design team to review the draft.",
+            ),
             dialog_kind: 0,
             reduced_motion: false,
             high_contrast: false,
@@ -278,6 +284,8 @@ enum Message {
     EditorSave,
     EditorName(String),
     EditorNote(String),
+    Location(String),
+    ReviewNotes(widget::text_editor::Action),
     ReducedMotion(bool),
     HighContrast(bool),
     Carousel(usize),
@@ -396,6 +404,8 @@ impl Gallery {
             Message::CalendarInput => self.calendar_input = !self.calendar_input,
             Message::EditorName(name) => self.editor_name = name,
             Message::EditorNote(note) => self.editor_note = note,
+            Message::Location(city) => self.location = city,
+            Message::ReviewNotes(action) => self.review_notes.perform(action),
             Message::EditorSave => {
                 if !self.editor_name.trim().is_empty() {
                     self.name = self.editor_name.trim().into();
@@ -1141,6 +1151,7 @@ impl Gallery {
                 self.checkbox_states(),
                 self.value_controls(),
                 self.slider_lab(),
+                self.field_lab(),
                 self.loading_progress(),
                 self.primary_actions(),
                 self.chip_variants(),
@@ -1778,6 +1789,93 @@ impl Gallery {
             );
         }
         surface(examples).variant(SurfaceVariant::Outlined).into()
+    }
+    fn field_lab(&self) -> Element<'_, Message> {
+        let controls = self
+            .theme()
+            .widgets()
+            .recipe(Recipe::Expressive)
+            .target_size(iced_m3::TargetSize::Touch);
+        let action = |label: &'static str| {
+            controls
+                .button(label)
+                .size(iced_m3::ButtonSize::ExtraSmall)
+                .shape(iced_m3::ButtonShape::Square)
+        };
+        let person: Element<'_, Message> = if self.sample_input {
+            let avatar = container(typography("A", TypeScale::LabelLarge))
+                .center_x(24)
+                .center_y(24)
+                .style(|theme: &Theme| widget::container::Style {
+                    background: Some(theme.colors.tertiary_container.into()),
+                    text_color: Some(theme.colors.on_tertiary_container),
+                    border: iced::Border {
+                        radius: 12.0.into(),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                });
+            controls
+                .input_chip("Avery")
+                .avatar(avatar)
+                .selected(self.feedback_selected)
+                .on_press(Message::FeedbackSelected(!self.feedback_selected))
+                .on_remove(Message::SampleInput(false))
+                .into()
+        } else {
+            action("Add Avery")
+                .variant(ButtonVariant::Outlined)
+                .on_press(Message::SampleInput(true))
+                .into()
+        };
+        surface(
+            column![
+                typography("Expressive fields", TypeScale::TitleLarge),
+                controls
+                    .text_field("Meeting location", &self.location)
+                    .variant(iced_m3::TextFieldVariant::Filled)
+                    .suggestions(["Boston", "Portland", "San Diego", "Seattle", "Toronto"])
+                    .character_counter(24)
+                    .supporting_text("Choose a city or type a new one")
+                    .on_input(Message::Location),
+                row![
+                    action("Use office")
+                        .variant(ButtonVariant::Outlined)
+                        .on_press(Message::Location("Portland".into())),
+                    action("Meet online")
+                        .variant(ButtonVariant::Elevated)
+                        .on_press(Message::Location("Online".into())),
+                ]
+                .spacing(8)
+                .wrap(),
+                row![
+                    controls
+                        .text_field("Project ID", "M3-2048")
+                        .width(224)
+                        .read_only(true)
+                        .supporting_text("Read only"),
+                    self.access_select().recipe(Recipe::Expressive).width(240.),
+                ]
+                .spacing(16)
+                .wrap(),
+                controls
+                    .text_area("Review notes", &self.review_notes)
+                    .lines(2..=5)
+                    .character_counter(120)
+                    .on_action(Message::ReviewNotes),
+                row![
+                    controls
+                        .filter_chip("Shared", self.filter_shared)
+                        .on_press(Message::FilterShared),
+                    person,
+                ]
+                .spacing(8)
+                .wrap(),
+            ]
+            .spacing(16),
+        )
+        .variant(SurfaceVariant::Outlined)
+        .into()
     }
     fn export_page(&self) -> Element<'_, Message> {
         let busy = self.export_tick.is_some();
@@ -3670,6 +3768,46 @@ mod tests {
                         width as u32
                     ),
                 );
+            }
+        }
+    }
+    #[test]
+    fn field_lab_keeps_the_query_and_native_editor_in_the_model() {
+        let mut gallery = Gallery::default();
+        let _ = gallery.update(Message::Location("Seattle".into()));
+        let _ = gallery.update(Message::ReviewNotes(widget::text_editor::Action::Edit(
+            widget::text_editor::Edit::Insert('!'),
+        )));
+        let _ = gallery.update(Message::SampleInput(false));
+        assert!(gallery.review_notes.text().contains('!'));
+        assert_eq!(gallery.location, "Seattle");
+        assert!(!gallery.sample_input);
+    }
+    #[test]
+    #[ignore = "reference suite; run with --ignored"]
+    fn visual_references_field_gallery() {
+        for dark in [false, true] {
+            for width in [320., 600.] {
+                let mut gallery = Gallery {
+                    dark,
+                    ..Default::default()
+                };
+                if width < 500. {
+                    gallery.filter_shared = true;
+                    gallery.feedback_selected = true;
+                    gallery.review_notes = widget::text_editor::Content::with_text(
+                        "Invite the design team to review the draft.\nPlease share your comments on the color palette and the new layout by Friday afternoon.",
+                    );
+                }
+                let mut ui = visual_harness::Harness::new(
+                    container(gallery.field_lab()).padding(12),
+                    Size::new(width, if width < 500. { 760. } else { 540. }),
+                    gallery.theme(),
+                );
+                ui.at(0);
+                ui.frame();
+                let scheme = if dark { "dark" } else { "light" };
+                ui.capture_at(500, &format!("gallery-fields/{scheme}/{width}"));
             }
         }
     }

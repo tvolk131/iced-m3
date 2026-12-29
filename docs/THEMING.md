@@ -84,10 +84,12 @@ default role. Tracking remains metadata: iced's public text API cannot apply it.
 
 ### Component recipes
 
-Use `Recipe` to choose a layout when building a view. This currently applies
-to single and range sliders. An explicit choice on a builder takes precedence
-over the factory, including when a size or orientation would opt into Expressive
-layout. You can keep the standard motion settings with either recipe.
+Use `Recipe` to choose a layout when building a view. The factory applies
+it to single and range sliders, [fields](https://github.com/tvolk131/iced-m3/blob/master/docs/FIELDS.md) including date and
+time inputs, text areas, selects and [selectable chips](https://github.com/tvolk131/iced-m3/blob/master/docs/SEARCH.md#chips).
+An explicit choice on a builder takes precedence over the factory, including
+when a slider size or orientation would opt into Expressive layout. You can
+keep the standard motion settings with either recipe.
 
 ```rust
 use iced_m3::{Element, Recipe, Theme};
@@ -176,11 +178,11 @@ remain independently customizable. Numerical/default, first-layout, retained
 editing, font-cache and renderer contracts live in `tests/visual/theming.rs`;
 canonical reference comparisons separately protect existing appearances.
 
-Layout tokens live in `tokens::{spacing, shape, size, TypeScale}`; elevation comes from `Theme::elevation`, and animation timing from `Theme::motion`. This release has a fixed shared layout scale rather than a runtime density system. Use typed variant, width, height, padding, radius, font, and native style builders where available. Outlined fields and selects are transparent by default. Their floating label uses a real gap in the border, so they compose on cards, dialogs, custom colors and patterned backgrounds without matching a parent color. Filled fields retain their own container fill. Use `.background(...)` or `.background_with(...)` only for an intentional field fill; the override does not paint outside the field behind its label.
+Layout tokens live in `tokens::{spacing, shape, size, TypeScale}`; elevation comes from `Theme::elevation`, and animation timing from `Theme::motion`. This release has a fixed shared layout scale rather than a runtime density system. Use typed variant, width, height, padding, radius, font, and native style builders where available. Outlined fields and selects are transparent by default. The baseline floating label uses a real gap in the border. The Expressive layout keeps the label inside the field. Both compose on cards, dialogs and patterned backgrounds without matching a parent color. Filled fields retain their own container fill. Use `.background(...)` or `.background_with(...)` only for an intentional field fill; the override does not paint outside the field behind its label.
 
 ## Native and third-party widgets
 
-The Material theme implements iced catalogs for text, containers, text inputs, SVGs, scrollables, checkboxes and rules. Layout widgets such as rows, columns, wrapping rows, containers, scrollables and stacks compose directly. For native widgets requiring additional catalogs, use `iced::widget::themer` with `Theme::iced()`; that method produces an iced theme from the semantic palette. A consumer cannot implement iced's foreign catalog trait on this crate's foreign `Theme` type. The library uses iced's default renderer type, including when Cargo feature unification selects its GPU renderer.
+The Material theme implements iced catalogs for text, containers, text inputs, multiline text editors, SVGs, scrollables, checkboxes and rules. Layout widgets such as rows, columns, wrapping rows, containers, scrollables and stacks compose directly. For native widgets requiring additional catalogs, use `iced::widget::themer` with `Theme::iced()`; that method produces an iced theme from the semantic palette. A consumer cannot implement iced's foreign catalog trait on this crate's foreign `Theme` type. The library uses iced's default renderer type, including when Cargo feature unification selects its GPU renderer.
 
 ```rust
 use iced::widget;

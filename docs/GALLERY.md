@@ -18,6 +18,12 @@ while keeping the values. Move the intensity control to the minimum to see
 its icon change sides. The vertical control adjusts the same value around 50%.
 Tab through the range handles and use Space with an arrow for a larger step.
 
+In **Components → Expressive fields**, type a meeting location, choose a
+suggestion with the arrow keys or try the two extra-small square buttons.
+Copy the read-only project ID, change access and add review notes. The editor
+grows to five lines and shows an error past 120 characters. Toggle Shared,
+select Avery or remove and restore the person chip.
+
 **Workspace → Files** now opens editable file details: a standard side sheet on
 wide windows and a detached modal bottom sheet below 900px. Notes survive closing and
 reopening. **More → File details in modal sheet** demonstrates a modal side sheet

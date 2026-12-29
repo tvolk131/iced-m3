@@ -1,4 +1,4 @@
-//! Baseline Material chips. Selection and removal are application-owned.
+//! Material chips. Selection, menus and removal are application-owned.
 mod selection;
 use crate::{Button, ButtonVariant, Element, TypeScale, glyph::Glyph};
 use iced::{Alignment, Length, widget};
@@ -17,12 +17,14 @@ pub enum ChipVariant {
 pub struct Chip<'a, Message> {
     typography: crate::Typography,
     target_size: crate::TargetSize,
+    recipe: crate::Recipe,
     label: String,
     variant: ChipVariant,
     selected: bool,
     leading: Option<Element<'a, Message>>,
     on_press: Option<Message>,
     on_remove: Option<Message>,
+    on_dropdown: Option<Message>,
     disabled: bool,
     width: Length,
     elevated: bool,
@@ -46,6 +48,12 @@ pub fn input_chip<'a, Message>(label: impl Into<String>) -> Chip<'a, Message> {
     Chip::new(label, ChipVariant::Input, false)
 }
 impl<'a, Message> Chip<'a, Message> {
+    /// Expressive filter and input chips round fully when selected.
+    /// Assist and suggestion chips retain their baseline appearance.
+    pub fn recipe(mut self, recipe: crate::Recipe) -> Self {
+        self.recipe = recipe;
+        self
+    }
     /// Reserve a minimum interaction area around the visible control.
     pub fn target_size(mut self, size: crate::TargetSize) -> Self {
         self.target_size = size;
@@ -59,12 +67,14 @@ impl<'a, Message> Chip<'a, Message> {
         Self {
             typography: crate::Typography::default(),
             target_size: crate::TargetSize::Compact,
+            recipe: crate::Recipe::Baseline,
             label: label.into(),
             variant,
             selected,
             leading: None,
             on_press: None,
             on_remove: None,
+            on_dropdown: None,
             disabled: false,
             width: Length::Shrink,
             elevated: false,
@@ -85,8 +95,15 @@ impl<'a, Message> Chip<'a, Message> {
         self.dropdown = dropdown;
         self
     }
+    /// Give a filter chip an independent, focusable menu action. Combine
+    /// with `TargetSize::Touch` to allocate two 48px interaction targets.
+    pub fn on_dropdown(mut self, message: Message) -> Self {
+        self.on_dropdown = Some(message);
+        self
+    }
     pub fn leading(mut self, icon: impl Into<Element<'a, Message>>) -> Self {
         self.leading = Some(icon.into());
+        self.avatar = false;
         self
     }
     pub fn on_press(mut self, message: Message) -> Self {
@@ -94,6 +111,7 @@ impl<'a, Message> Chip<'a, Message> {
         self
     }
     /// Input chips expose removal separately from selection/activation.
+    /// In the Expressive recipe Delete or Backspace also removes a focused chip.
     pub fn on_remove(mut self, message: Message) -> Self {
         self.on_remove = Some(message);
         self
@@ -115,13 +133,30 @@ impl<'a, Message: Clone + 'a> From<Chip<'a, Message>> for Element<'a, Message> {
     fn from(chip: Chip<'a, Message>) -> Self {
         let selectable = matches!(chip.variant, ChipVariant::Filter | ChipVariant::Input);
         let selected = selectable && chip.selected;
-        let enabled = !chip.disabled
-            && (chip.on_press.is_some()
-                || (chip.variant == ChipVariant::Input && chip.on_remove.is_some()));
         let variant = chip.variant;
-        // Filter chips reserve their check slot so selection does not move adjacent chips.
-        let has_leading = chip.leading.is_some() || chip.variant == ChipVariant::Filter;
-        let mut content = widget::Row::new().spacing(8).align_y(Alignment::Center);
+        let recipe = if selectable {
+            chip.recipe
+        } else {
+            crate::Recipe::Baseline
+        };
+        let expressive = recipe == crate::Recipe::Expressive;
+        let delete = if expressive && variant == ChipVariant::Input {
+            chip.on_remove.clone()
+        } else {
+            None
+        };
+        let action = match variant {
+            ChipVariant::Filter => chip.on_dropdown,
+            ChipVariant::Input => chip.on_remove,
+            _ => None,
+        };
+        let enabled = !chip.disabled && (chip.on_press.is_some() || action.is_some());
+        let gap = if expressive { 4. } else { 8. };
+        // Baseline filters reserve their check slot. The Expressive text-only
+        // configuration uses symmetric padding until a check is shown.
+        let has_leading =
+            chip.leading.is_some() || (variant == ChipVariant::Filter && (!expressive || selected));
+        let mut content = widget::Row::new().spacing(gap).align_y(Alignment::Center);
         if has_leading {
             let leading = chip
                 .leading
@@ -140,9 +175,9 @@ impl<'a, Message: Clone + 'a> From<Chip<'a, Message>> for Element<'a, Message> {
                     .style(move |theme: &crate::Theme| widget::container::Style {
                         text_color: Some(if !enabled {
                             crate::theme::alpha(theme.colors.on_surface, 0.38)
-                        } else if selected && variant == ChipVariant::Filter {
+                        } else if selected && (expressive || variant == ChipVariant::Filter) {
                             theme.colors.on_secondary_container
-                        } else if !selected && variant == ChipVariant::Input {
+                        } else if expressive || (!selected && variant == ChipVariant::Input) {
                             theme.colors.on_surface_variant
                         } else {
                             theme.colors.primary
@@ -156,26 +191,33 @@ impl<'a, Message: Clone + 'a> From<Chip<'a, Message>> for Element<'a, Message> {
                 .text(chip.label, TypeScale::LabelLarge)
                 .wrapping(widget::text::Wrapping::None),
         );
-        if chip.dropdown {
-            content = content.push(Element::new(Glyph::Down));
+        if chip.dropdown && !(variant == ChipVariant::Filter && action.is_some()) {
+            let arrow = Element::new(Glyph::Down);
+            content = content.push(if expressive {
+                widget::container(arrow).width(18).height(18).into()
+            } else {
+                arrow
+            });
         }
-        let remove = if chip.variant == ChipVariant::Input {
-            chip.on_remove
-        } else {
-            None
-        };
-        let removable = remove.is_some();
+        let removable = action.is_some();
         let expanded_remove = removable && chip.target_size != crate::TargetSize::Compact;
         let height = (chip.typography.style(TypeScale::LabelLarge).line_height + 12.0).max(32.0);
         let leading = if chip.avatar && variant == ChipVariant::Input {
             4.0
         } else if has_leading {
             8.0
+        } else if expressive && variant == ChipVariant::Input {
+            12.0
         } else {
             16.0
         };
         let body: Element<'a, Message> = if removable {
-            let close = Button::new(Element::new(Glyph::Close))
+            let glyph = if variant == ChipVariant::Input {
+                Glyph::Close
+            } else {
+                Glyph::Down
+            };
+            let close = Button::new(Element::new(glyph))
                 .variant(ButtonVariant::Text)
                 .palette(move |theme| {
                     (
@@ -188,10 +230,19 @@ impl<'a, Message: Clone + 'a> From<Chip<'a, Message>> for Element<'a, Message> {
                     )
                 })
                 .height(if expanded_remove { height } else { 32. })
-                .width(32)
-                .padding(7)
+                .width(if expressive && !expanded_remove {
+                    30
+                } else {
+                    32
+                })
+                .padding(if expressive && !expanded_remove {
+                    iced::Padding::new(7.).left(4.).right(8.)
+                } else {
+                    iced::Padding::new(7.)
+                })
                 .shape_role(crate::ShapeScale::Small)
-                .on_press_maybe(remove)
+                .on_press_maybe(action)
+                .on_delete_maybe(delete.clone())
                 .disabled(chip.disabled)
                 .target_size(chip.target_size);
             if expanded_remove {
@@ -210,7 +261,7 @@ impl<'a, Message: Clone + 'a> From<Chip<'a, Message>> for Element<'a, Message> {
                         .padding(
                             iced::Padding::ZERO
                                 .left(leading)
-                                .right(chip.target_size.minimum() + 8.0)
+                                .right(chip.target_size.minimum() + gap)
                         ),
                     widget::row![
                         widget::space().width(Length::Fill),
@@ -221,6 +272,10 @@ impl<'a, Message: Clone + 'a> From<Chip<'a, Message>> for Element<'a, Message> {
                 ]
                 .width(width)
                 .into()
+            } else if expressive {
+                widget::row![content, close]
+                    .align_y(Alignment::Center)
+                    .into()
             } else {
                 content.push(close).into()
             }
@@ -235,10 +290,16 @@ impl<'a, Message: Clone + 'a> From<Chip<'a, Message>> for Element<'a, Message> {
             } else {
                 ButtonVariant::Outlined
             })
-            .chip_style(selected, chip.variant == ChipVariant::Assist)
+            .chip_style(selected, chip.variant == ChipVariant::Assist, recipe)
             .height(height)
             .shape_role(if chip.avatar && variant == ChipVariant::Input {
-                crate::ShapeScale::Large
+                if expressive {
+                    crate::ShapeScale::Full
+                } else {
+                    crate::ShapeScale::Large
+                }
+            } else if expressive {
+                crate::ShapeScale::Medium
             } else {
                 crate::ShapeScale::Small
             })
@@ -251,11 +312,14 @@ impl<'a, Message: Clone + 'a> From<Chip<'a, Message>> for Element<'a, Message> {
                     0.0
                 } else if chip.dropdown {
                     8.0
+                } else if expressive && variant == ChipVariant::Input {
+                    12.0
                 } else {
                     16.0
                 },
             })
             .on_press_maybe(chip.on_press)
+            .on_delete_maybe(delete)
             .disabled(chip.disabled)
             .interactive_children(chip.disabled || !removable)
             .into()

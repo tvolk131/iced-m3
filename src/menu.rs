@@ -933,6 +933,7 @@ pub struct Select<'a, Value, Message> {
     disabled: bool,
     width: f32,
     variant: crate::TextFieldVariant,
+    recipe: crate::Recipe,
     supporting: Option<String>,
     error: bool,
     leading: Option<Element<'a, Message>>,
@@ -953,6 +954,7 @@ pub fn select<'a, Value, Message>(
         disabled: false,
         width: 240.0,
         variant: crate::TextFieldVariant::Outlined,
+        recipe: crate::Recipe::Baseline,
         supporting: None,
         error: false,
         leading: None,
@@ -974,6 +976,11 @@ impl<'a, Value, Message> Select<'a, Value, Message> {
     /// This does not change the popup menu's elevated surface.
     pub fn background_with(mut self, color: impl Fn(&Theme) -> iced::Color + 'a) -> Self {
         self.background = Some(Box::new(color));
+        self
+    }
+    /// Use the same geometry and colors as a text field with this recipe.
+    pub fn recipe(mut self, recipe: crate::Recipe) -> Self {
+        self.recipe = recipe;
         self
     }
     pub fn variant(mut self, variant: crate::TextFieldVariant) -> Self {
@@ -1047,6 +1054,7 @@ impl<'a, Value: Clone + PartialEq + 'a, Message: Clone + 'a> From<Select<'a, Val
         let mut trigger = crate::text_field(&select.label, &current)
             .with_typography(select.typography.clone())
             .variant(select.variant)
+            .recipe(select.recipe)
             .width(select.width)
             .trailing(Element::new(DropArrow))
             .on_activate((!disabled).then_some(Trigger::Toggle));
