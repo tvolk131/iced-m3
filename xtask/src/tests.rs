@@ -341,6 +341,7 @@ fn archive(entries: &[(&str, tar::EntryType)]) -> (tempfile::TempDir, PathBuf) {
         let mut header = tar::Header::new_gnu();
         header.set_size(0);
         header.set_mode(0o644);
+        header.set_mtime(1_153_704_088); // Cargo's normalized package timestamp.
         header.set_entry_type(*kind);
         // Raw name bytes let tests exercise traversal that the tar builder forbids.
         header.as_mut_bytes()[..name.len()].copy_from_slice(name.as_bytes());
@@ -384,6 +385,15 @@ fn ordinary_archive_extracts() {
     let contents = package::extract(&path, &output).unwrap();
     assert_eq!(contents.stem, "root");
     assert!(output.join("root/file").is_file());
+}
+#[test]
+fn extracted_sources_are_fresh_for_cached_cargo_builds() {
+    let (temp, path) = archive(&[("root/src/lib.rs", tar::EntryType::Regular)]);
+    let output = temp.path().join("out");
+    let packaged = fs::metadata(&path).unwrap().modified().unwrap();
+    package::extract(&path, &output).unwrap();
+    let source = fs::metadata(output.join("root/src/lib.rs")).unwrap();
+    assert!(source.modified().unwrap() >= packaged);
 }
 #[test]
 fn cli_rejects_missing_values_unknown_flags_and_publish() {
