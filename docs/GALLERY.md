@@ -15,7 +15,7 @@ snackbar. This is a four-second simulation; it does not create or modify files.
 disabled steps and both progress shapes.
 
 **Workspace → Files** now opens editable file details: a standard side sheet on
-wide windows and a modal bottom sheet below 900px. Notes survive closing and
+wide windows and a detached modal bottom sheet below 900px. Notes survive closing and
 reopening. **More → File details in modal sheet** demonstrates a modal side sheet
 on wide windows. The floating **New workspace** action opens a naming dialog and
 updates the gallery's session workspace. **Components → Floating action buttons**
@@ -31,7 +31,9 @@ Chips** demonstrates assist, suggestion, filter and removable input chips.
 work** demonstrates carousels, filled fields, elevated actions, switch icons,
 button groups, split buttons, toolbars, rich hints and expandable FABs. It also
 contains **Reduce motion** and **Increase contrast** controls. Bottom file-detail
-sheets expose a drag handle with three snap heights.
+sheets offer three snap heights, limited by window size. Drag the handle or
+cycle heights with a click, Enter or Space. **Components → Interaction lab**
+shows two icon buttons and a filter chip with 48px interaction targets.
 
 **Components → Loading with expression** demonstrates canonical loading shapes
 and wavy linear/circular progress, with loading/measured switching, pause and

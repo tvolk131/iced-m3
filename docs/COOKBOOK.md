@@ -101,11 +101,35 @@ fn workspace<'a>(open: bool, note: &'a str, add_svg: Handle)
 }
 ```
 
-Keep `sheet::host` and its content present while closed; set `.open(false)` so
+Keep `sheet::host` and its content present while closed. Set `.open(false)` so
 the exit can finish. Standard side sheets reserve space for the panel and keep
 the background interactive. `.modal()` adds a scrim and blocks background input
-until the exit ends; `bottom_sheet` is always modal. Put an enclosing dialog host
-outside the sheet host, and snackbars inside it to pause their timers while modal.
+until the exit ends. Bottom sheets start modal. Use `.standard()` to reserve
+vertical space while keeping the background interactive. Place an enclosing
+dialog host outside the sheet host, and snackbars inside it to pause their
+timers while modal.
+
+For a resizable bottom sheet, store each `Height` value in application state and
+pass it back to `.height(...)` on the next view. A click on the handle or
+Enter or Space while focused cycles the available heights. A drag snaps to
+the nearest stop on release. Keep a separate close action available.
+
+```rust
+use iced_m3::{Element, bottom_sheet, button, sheet};
+
+#[derive(Clone)]
+enum Message { Open, Close, Height(f32) }
+
+fn details(open: bool, height: f32) -> Element<'static, Message> {
+    let panel = bottom_sheet(button("Close").on_press(Message::Close))
+        .open(open).detached(true).height(height)
+        .on_height(Message::Height).snap_points([240., 480., 720.])
+        .on_dismiss(Message::Close);
+    let page = iced::widget::container(button("Details").on_press(Message::Open));
+    sheet::host(page, panel)
+}
+```
+
 Use `icon(svg_handle)` with centered artwork in a square SVG view box. Supply
 24×24 logical-pixel icons for small, regular and extended FABs; use
 `fab(icon(svg_handle).size(36)).size(FabSize::Large)` for a large FAB. Extended

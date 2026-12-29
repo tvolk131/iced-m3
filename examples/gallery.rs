@@ -877,6 +877,7 @@ impl Gallery {
             });
             let panel = if size.width < 900.0 {
                 bottom_sheet(self.file_details())
+                    .detached(true)
                     .height(self.drag_height)
                     .on_height(Message::SheetHeight)
                     .snap_points([240.0, 520.0, 720.0])
@@ -2310,6 +2311,10 @@ impl Gallery {
         .into()
     }
     fn actions(&self) -> Element<'_, Message> {
+        let touch = self
+            .theme()
+            .widgets()
+            .target_size(iced_m3::TargetSize::Touch);
         surface(column![eyebrow("02  /  INTERACTION LAB"),typography("Small actions, clear intent",TypeScale::Title),
             muted("Hover, press, drag away, and release. State layers settle when you're done.",TypeScale::Body),
             row![button("Filled").on_press(Message::Action("Filled button")),button("Outlined").variant(ButtonVariant::Outlined).on_press(Message::Action("Outlined button"))].spacing(8).wrap(),
@@ -2321,7 +2326,15 @@ impl Gallery {
                 icon_button(Icon::Star).selected(true).on_press(Message::Action("Favorite")),
                 icon_button(Icon::Close),typography("Inbox",TypeScale::Body),badge(self.clicks),badge(120)
             ].spacing(12).align_y(Alignment::Center).wrap(),
-            muted(self.status.clone(),TypeScale::Supporting),divider(),typography("Dialog behavior",TypeScale::Label),
+            muted(self.status.clone(),TypeScale::Supporting),
+            typography("48px interaction targets",TypeScale::Label),
+            row![
+                touch.icon_button(Icon::Add).on_press(Message::Action("Add")),
+                touch.icon_button(Icon::Star).on_press(Message::Action("Favorite")),
+                touch.filter_chip("Shared", self.filter_shared).on_press(Message::FilterShared),
+            ].spacing(4).align_y(Alignment::Center).wrap(),
+            code("theme.widgets().target_size(TargetSize::Touch)"),
+            divider(),typography("Dialog behavior",TypeScale::Label),
             checkbox(self.outside).label("Click outside to dismiss").on_toggle(Message::Outside),
             button("Open dialog").variant(ButtonVariant::Outlined).on_press(Message::Open)
         ].spacing(16)).variant(SurfaceVariant::Outlined).into()

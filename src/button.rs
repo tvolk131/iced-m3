@@ -9,11 +9,42 @@ use iced::advanced::{
     Clipboard, Layout, Shell, Widget, layout, overlay, renderer,
     widget::{Operation, Tree, tree},
 };
-use iced::{Border, Color, Event, Length, Rectangle, Renderer, Size, Vector, mouse, window};
+use iced::{Border, Color, Event, Length, Rectangle, Renderer, Size, Vector, mouse, touch, window};
 use std::{
     cell::{Cell, LazyCell, RefCell},
     rc::Rc,
 };
+
+/// Minimum layout area reserved for an action, in logical pixels.
+/// Parents can constrain the area. Adjacent targets never extend beyond their
+/// allocated space. Larger controls keep their full size.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum TargetSize {
+    /// Use the painted dimensions, preserving compact desktop layouts.
+    #[default]
+    Compact,
+    /// Reserve at least 44 × 44 logical pixels.
+    Pointer,
+    /// Reserve at least 48 × 48 logical pixels.
+    Touch,
+}
+
+impl TargetSize {
+    pub const fn minimum(self) -> f32 {
+        match self {
+            Self::Compact => 0.0,
+            Self::Pointer => 44.0,
+            Self::Touch => 48.0,
+        }
+    }
+
+    fn reserve(self, length: Length) -> Length {
+        match length {
+            Length::Fixed(n) => Length::Fixed(n.max(self.minimum())),
+            other => other,
+        }
+    }
+}
 
 /// Material button treatment.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -164,6 +195,8 @@ pub struct Button<'a, Message> {
     pressed_roles: Option<[crate::ShapeScale; 4]>,
     grouped: bool,
     group_compression: (f32, f32),
+    target_size: TargetSize,
+    remove_target: bool,
     on_press: Option<Press<'a, Message>>,
     disabled: bool,
     variant: ButtonVariant,
@@ -220,6 +253,8 @@ impl<'a, Message: 'a> Button<'a, Message> {
             pressed_roles: None,
             grouped: false,
             group_compression: (0.0, 0.0),
+            target_size: TargetSize::Compact,
+            remove_target: false,
             on_press: None,
             disabled: false,
             variant: ButtonVariant::Filled,
@@ -305,6 +340,19 @@ impl<'a, Message: 'a> Button<'a, Message> {
         }
         self
     }
+    /// Reserve a minimum hit area while retaining the button's visible size.
+    /// A fixed width or height sizes the paint. Tight parents bound the target.
+    pub fn target_size(mut self, size: TargetSize) -> Self {
+        self.target_size = size;
+        self
+    }
+    pub(crate) fn minimum_target(&self) -> f32 {
+        self.target_size.minimum()
+    }
+    pub(crate) fn remove_target(mut self, enabled: bool) -> Self {
+        self.remove_target = enabled;
+        self
+    }
     pub fn width(mut self, width: impl Into<Length>) -> Self {
         self.width = width.into();
         self
@@ -379,6 +427,10 @@ impl<'a, Message: 'a> Button<'a, Message> {
         Size::new(
             if self.icon && self.width == Length::Shrink {
                 (size.icon_button_icon_size() + size.icon_padding(self.icon_width) * 2.).into()
+            } else if self.remove_target
+                && let Length::Fixed(width) = self.width
+            {
+                width.max(2.0 * self.minimum_target()).into()
             } else {
                 self.width
             },
@@ -531,8 +583,10 @@ impl<'a, Message: 'a> Button<'a, Message> {
 }
 
 struct State {
+    paint: Size,
     focus: crate::focus::Focus,
     keyboard_pressed: bool,
+    finger: Option<touch::Finger>,
     shape: Transition,
     shape_enabled: Cell<bool>,
     selected_shape: Transition,
@@ -546,11 +600,23 @@ struct State {
     content_disabled: bool,
     selection: Transition,
 }
+impl State {
+    fn surface(&self, target: Rectangle) -> Rectangle {
+        Rectangle {
+            x: target.x + (target.width - self.paint.width) / 2.,
+            y: target.y + (target.height - self.paint.height) / 2.,
+            width: self.paint.width,
+            height: self.paint.height,
+        }
+    }
+}
 impl Default for State {
     fn default() -> Self {
         Self {
+            paint: Size::ZERO,
             focus: crate::focus::Focus::default(),
             keyboard_pressed: false,
+            finger: None,
             shape: Transition::standard(0.0),
             shape_enabled: Cell::new(false),
             selected_shape: Transition::standard(0.0),
@@ -586,13 +652,26 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
         if self.content_disabled && !tree.state.downcast_ref::<State>().content_disabled {
             tree.children[0] = Tree::new(&self.content);
         }
-        if !self.enabled() && !(self.chip && self.interactive_content && !self.content_disabled) {
-            *tree.state.downcast_mut::<State>() = State::default();
+        let state = tree.state.downcast_mut::<State>();
+        if !self.enabled() {
+            if self.chip && self.interactive_content && !self.content_disabled {
+                // A removable chip may lose its primary callback mid-gesture.
+                state.pressed = false;
+                state.finger = None;
+                state.keyboard_pressed = false;
+                iced::advanced::widget::operation::Focusable::unfocus(&mut state.focus);
+            } else {
+                *state = State::default();
+            }
         }
-        tree.state.downcast_mut::<State>().content_disabled = self.content_disabled;
+        state.content_disabled = self.content_disabled;
     }
     fn size(&self) -> Size<Length> {
-        self.dimensions()
+        let size = self.dimensions();
+        Size::new(
+            self.target_size.reserve(size.width),
+            self.target_size.reserve(size.height),
+        )
     }
     fn layout(
         &mut self,
@@ -608,29 +687,48 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
         padding.left = (left + right.min(0.0)).max(0.0);
         padding.right = (right + left.min(0.0)).max(0.0);
         let dimensions = self.dimensions();
-        layout::positioned(
-            &limits.min_height(match dimensions.height {
+        let minimum = self.minimum_target();
+        let visual_limits = limits
+            .min_height(match dimensions.height {
                 Length::Fixed(h) => h,
                 _ => self.min_height,
-            }),
-            dimensions.width,
-            dimensions.height,
-            padding,
-            |limits| {
-                self.content.as_widget_mut().layout(
-                    &mut tree.children[0],
-                    renderer,
-                    &limits.loose(),
-                )
-            },
-            |content, available| {
-                let size = content.size();
-                content.translate(Vector::new(
-                    (available.width - size.width) / 2.0,
-                    (available.height - size.height) / 2.0,
-                ))
-            },
-        )
+            })
+            .width(dimensions.width)
+            .height(dimensions.height);
+        let mut child_limits = visual_limits.shrink(padding).loose();
+        if self.remove_target {
+            // Let the trailing button use the full target height, including the
+            // transparent strips above and below the chip. Reserve both actions.
+            let max = child_limits.max();
+            let height = max.height.max(minimum).min(limits.max().height);
+            let width = (minimum * 2.0 - padding.x()).clamp(0.0, max.width.max(0.0));
+            child_limits = layout::Limits::with_compression(
+                Size::new(width, height),
+                Size::new(max.width, height),
+                child_limits.compression(),
+            );
+        }
+        let mut content =
+            self.content
+                .as_widget_mut()
+                .layout(&mut tree.children[0], renderer, &child_limits);
+        let size = content.size();
+        let padding = padding.fit(size, visual_limits.max());
+        let inner =
+            visual_limits
+                .shrink(padding)
+                .resolve(dimensions.width, dimensions.height, size);
+        let paint = inner.expand(padding);
+        let target = Size::new(
+            paint.width.max(minimum).min(limits.max().width),
+            paint.height.max(minimum).min(limits.max().height),
+        );
+        content.move_to_mut((
+            padding.left + (inner.width - size.width) / 2.0 + (target.width - paint.width) / 2.0,
+            padding.top + (inner.height - size.height) / 2.0 + (target.height - paint.height) / 2.0,
+        ));
+        tree.state.downcast_mut::<State>().paint = paint;
+        layout::Node::with_children(target, vec![content])
     }
     fn operate(
         &mut self,
@@ -642,8 +740,12 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
         if self.enabled() {
             let state = tree.state.downcast_mut::<State>();
             let id = state.focus.id.clone();
-            operation.focusable(Some(&id), layout.bounds(), &mut state.focus);
-            operation.custom(Some(&id), layout.bounds(), &mut state.focus);
+            let mut target = layout.bounds();
+            if self.remove_target {
+                target.width -= self.minimum_target().min(target.width / 2.);
+            }
+            operation.focusable(Some(&id), target, &mut state.focus);
+            operation.custom(Some(&id), target, &mut state.focus);
         }
         if self.content_disabled {
             self.content.as_widget_mut().operate(
@@ -675,6 +777,17 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
+        // iced supplies a translated cursor inside scrollables. Preserve it and
+        // levitating cursors when a higher layer owns the interaction.
+        let finger = match event {
+            Event::Touch(
+                touch::Event::FingerPressed { id, .. }
+                | touch::Event::FingerMoved { id, .. }
+                | touch::Event::FingerLifted { id, .. }
+                | touch::Event::FingerLost { id, .. },
+            ) => Some(*id),
+            _ => None,
+        };
         let mut child_captured = false;
         if matches!(event, Event::Window(_)) || (self.interactive_content && !self.content_disabled)
         {
@@ -697,6 +810,7 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
         let was_pressed = state.pressed;
         if child_captured {
             state.pressed = false;
+            state.finger = None;
         }
         if !self.enabled() && !(self.chip && self.interactive_content && !self.content_disabled) {
             return;
@@ -744,7 +858,7 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
                     iced::keyboard::key::Named::Enter | iced::keyboard::key::Named::Space
                 ) =>
             {
-                if !repeat {
+                if !repeat && !state.pressed {
                     state.keyboard_pressed = true;
                     state.focus.key = Some(*key);
                     state.pressed = true;
@@ -770,12 +884,14 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
                 shell.request_redraw();
             }
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
-                if over && self.enabled() =>
+            | Event::Touch(touch::Event::FingerPressed { .. })
+                if over && self.enabled() && !state.pressed =>
             {
+                state.finger = finger;
                 state.pressed = true;
                 state.focus.focused = true;
                 state.focus.visible = false;
-                let bounds = layout.bounds();
+                let bounds = state.surface(layout.bounds());
                 if let Some(point) = cursor.position() {
                     state.origin = iced::Point::new(
                         ((point.x - bounds.x) / bounds.width.max(1.0)).clamp(0.0, 1.0),
@@ -787,16 +903,25 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
                 shell.capture_event();
             }
             Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
-                if state.pressed && !state.keyboard_pressed =>
+            | Event::Touch(touch::Event::FingerLifted { .. })
+                if state.pressed && !state.keyboard_pressed && state.finger == finger =>
             {
+                state.finger = None;
                 state.pressed = false;
-                if over {
-                    shell.publish(self.on_press.as_ref().unwrap().resolve());
+                if over && let Some(press) = &self.on_press {
+                    shell.publish(press.resolve());
                 }
                 shell.capture_event();
             }
+            Event::Touch(touch::Event::FingerLost { .. }) if state.finger == finger => {
+                state.pressed = false;
+                state.finger = None;
+                shell.capture_event();
+                shell.request_redraw();
+            }
             Event::Window(window::Event::Unfocused) | Event::Mouse(mouse::Event::CursorLeft) => {
                 state.pressed = false;
+                state.finger = None;
                 state.focus.key = None;
             }
             _ => {}
@@ -863,11 +988,11 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
         viewport: &Rectangle,
     ) {
         use iced::advanced::Renderer as _;
-        let bounds = layout.bounds();
+        let state = tree.state.downcast_ref::<State>();
+        let bounds = state.surface(layout.bounds());
         let Some(clip) = bounds.intersection(viewport) else {
             return;
         };
-        let state = tree.state.downcast_ref::<State>();
         let mut motion = theme.effective_motion();
         motion.scheme = self.motion_scheme.or(motion.scheme);
         let shape_enabled = self.expressive.unwrap_or(

@@ -81,9 +81,9 @@ Rich hints deliberately open on activation to keep their actions reachable.
 
 Standard bottom sheets reserve vertical space. Opt-in `on_height` exposes a
 handle and controlled live resizing; `snap_points` chooses the nearest stop on
-release. A short downward drag can dismiss through the existing callback;
-window/pointer cancellation does not dismiss. Pointer dragging is implemented;
-finger/swipe physics remain future work. Extended FABs have an `extended(bool)`
+release. Drag down to a height below 80px to request dismissal. Cancellation
+preserves the sheet. The [handle](SHEETS.md) accepts mouse and touch gestures,
+clicks, Enter and Space. Extended FABs have an `extended(bool)`
 transition, and FAB menus retain their child trees through expansion/collapse.
 
 Carousels provide MultiBrowse, Hero, HeroCenter, Uncontained and FullScreen

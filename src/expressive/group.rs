@@ -64,11 +64,30 @@ impl<'a, Message: Clone + 'a> Widget<Message, Theme, Renderer> for Group<'a, Mes
                 .min(available)
                 .max((limits.min().width - gap).max(0.0));
             if target != total {
-                for width in &mut widths {
-                    *width = if total > 0.0 {
-                        *width * (target / total)
+                // Leave compact neighbors up to one standard icon slot when
+                // mixing target sizes. All-compact groups scale as before.
+                let has_minimum = self.buttons.iter().any(|b| b.minimum_target() > 0.0);
+                let minimum = |button: &Button<'_, Message>, width: f32| {
+                    if has_minimum && button.minimum_target() == 0.0 {
+                        width.min(crate::ButtonSize::Small.icon_button_icon_size())
                     } else {
-                        target / count as f32
+                        button.minimum_target()
+                    }
+                };
+                let reserved: f32 = self
+                    .buttons
+                    .iter()
+                    .zip(&widths)
+                    .map(|(b, &width)| minimum(b, width))
+                    .sum();
+                for (button, width) in self.buttons.iter().zip(&mut widths) {
+                    let min = minimum(button, *width);
+                    *width = if target < reserved {
+                        min * (target / reserved)
+                    } else if total > reserved {
+                        min + (*width - min) * ((target - reserved) / (total - reserved))
+                    } else {
+                        min + (target - reserved) / count as f32
                     };
                 }
             }
@@ -216,7 +235,11 @@ impl<Message> Group<'_, Message> {
             .buttons
             .iter()
             .zip(widths.iter())
-            .map(|(b, width)| b.compression_limit().min(width * 0.5))
+            .map(|(b, width)| {
+                b.compression_limit()
+                    .min(width * 0.5)
+                    .min((width - b.minimum_target()).max(0.0))
+            })
             .collect();
         let mut growth = vec![0.0; count];
         for (i, growth) in growth.iter_mut().enumerate() {
@@ -248,7 +271,11 @@ impl<Message> Group<'_, Message> {
             .zip(widths.iter())
             .map(|((button, donated), &width)| {
                 if donated > 0.0 {
-                    (button.compression_capacity().min(width) / donated).min(1.0)
+                    (button
+                        .compression_capacity()
+                        .min((width - button.minimum_target()).max(0.0))
+                        / donated)
+                        .min(1.0)
                 } else {
                     1.0
                 }

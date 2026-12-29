@@ -71,9 +71,8 @@ Explicit `.font(...)`, `.size(...)` and `.line_height(...)` builders win. A type
 common-button size chooses the corresponding role from its captured scheme;
 `Button::new(custom_content)` preserves that content. Text fields grow for larger
 input lines and reserve supporting-text space; chips, tabs, segmented rows and
-slider value bubbles accommodate their label's line height. Typography scaling
-does not implement a new density or target-size
-policy, and large text can still require application layout changes in bounded
+slider value bubbles accommodate their label's line height. Choose interaction
+targets separately. Large text can require layout changes in bounded
 navigation, clock/calendar grids and fixed-width compositions.
 
 `Typography::family(...)` changes every role's family while retaining weights;
@@ -82,6 +81,35 @@ bytes through iced. Invalid nonpositive/nonfinite sizes and line heights fall
 back to baseline metrics; negative/nonfinite shape sizes fall back to their
 default role. Tracking remains metadata: iced's public text API cannot apply it.
 `Theme::expressive()` preserves custom typography and shapes.
+
+### Interaction targets
+
+Choose a minimum target on a button, icon button, chip or FAB, or set the
+default for those builders on a widget factory. The factory only applies the
+setting to actions you build with it. A per-action choice takes precedence.
+
+```rust
+use iced_m3::{Element, TargetSize, Theme};
+
+let actions = Theme::light().widgets().target_size(TargetSize::Touch);
+let tag: Element<'_, &str> = actions.input_chip("Studio")
+    .on_press("Open").on_remove("Remove").into();
+let save: Element<'_, &str> = actions.button("Save")
+    .target_size(TargetSize::Pointer).on_press("Save").into();
+```
+
+`Compact` preserves existing layouts. `Pointer` reserves at least 44×44 and
+`Touch` reserves at least 48×48 logical pixels, following
+[Material target guidance](https://m3.material.io/foundations/designing/structure).
+Use `Touch` for [small icon buttons](https://m3.material.io/components/icon-buttons/specs)
+and for [chips with two actions](https://m3.material.io/components/chips/accessibility).
+Allow at least 96px of width for a chip with two 48px targets.
+
+The control centers its visible surface inside the reserved space. A removable
+chip can grow wider to keep its trailing action separate. The extra space counts
+toward layout, so adjacent targets stay distinct. Tighter parent constraints
+can reduce the minimum. Allow rows to wrap or provide scrolling when needed.
+Neither typography scaling nor `Theme::expressive()` changes the target policy.
 
 ### Shape roles
 

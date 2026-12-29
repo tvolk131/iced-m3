@@ -1,4 +1,5 @@
 //! Persistent sheet host with finite, reversible motion and modal input isolation.
+mod handle;
 use crate::{Element, Theme, motion::Transition, tokens};
 use iced::advanced::{
     Clipboard, Layout, Overlay, Shell, Widget, layout, overlay, renderer,
@@ -31,6 +32,8 @@ pub struct Sheet<'a, Message> {
     escape: bool,
     on_height: Option<Box<dyn Fn(f32) -> Message + 'a>>,
     snaps: Vec<f32>,
+    detached: bool,
+    handle: Option<handle::Geometry>,
 }
 /// A standard right-side sheet that reserves space beside the main content.
 /// Use `.modal()` to show it over a scrim instead.
@@ -61,24 +64,21 @@ pub(crate) fn navigation_panel<'a, Message: 'a>(
         escape: true,
         on_height: None,
         snaps: Vec::new(),
+        detached: false,
+        handle: None,
     }
 }
 impl<'a, Message: 'a> Sheet<'a, Message> {
     fn new(content: impl Into<Element<'a, Message>>, placement: Placement) -> Self {
-        let content = widget::container(
-            widget::scrollable(content)
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .direction(widget::scrollable::Direction::Vertical(
-                    widget::scrollable::Scrollbar::new()
-                        .width(4)
-                        .scroller_width(4)
-                        .spacing(8),
-                )),
-        )
-        .padding(tokens::spacing::LG)
-        .width(Length::Fill)
-        .height(Length::Fill);
+        let content = widget::scrollable(content)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .direction(widget::scrollable::Direction::Vertical(
+                widget::scrollable::Scrollbar::new()
+                    .width(4)
+                    .scroller_width(4)
+                    .spacing(8),
+            ));
         Self {
             content: content.into(),
             placement,
@@ -95,28 +95,33 @@ impl<'a, Message: 'a> Sheet<'a, Message> {
             escape: true,
             on_height: None,
             snaps: Vec::new(),
+            detached: false,
+            handle: None,
         }
     }
-    /// Enables dragging the top handle of a bottom sheet. Height remains app-owned.
+    /// Leave a 16px gap around the bottom and sides and round all corners.
+    /// The gap shrinks in tiny hosts. Side sheets ignore this setting.
+    pub fn detached(mut self, detached: bool) -> Self {
+        self.detached = detached;
+        self
+    }
+    /// Enable a 48px bottom-sheet handle. Drag to resize, or click or press
+    /// Enter/Space on the focused handle to cycle heights. Apply the message
+    /// to [`Self::height`] when rebuilding the view.
     pub fn on_height(mut self, handler: impl Fn(f32) -> Message + 'a) -> Self {
-        if self.on_height.is_none() {
-            self.content = widget::container(self.content)
-                .padding(iced::Padding {
-                    top: 24.0,
-                    ..iced::Padding::ZERO
-                })
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .into();
-        }
         self.on_height = Some(Box::new(handler));
         self
     }
+    /// Heights are sorted, deduplicated and clamped to the available space.
+    /// Without presets, drags are continuous and activation toggles between
+    /// half and full available height.
     pub fn snap_points(mut self, heights: impl IntoIterator<Item = f32>) -> Self {
         self.snaps = heights
             .into_iter()
-            .filter(|h| h.is_finite() && *h >= 56.0)
+            .filter(|h| h.is_finite() && *h >= handle::MIN_HEIGHT)
             .collect();
+        self.snaps.sort_by(f32::total_cmp);
+        self.snaps.dedup();
         self
     }
     pub fn open(mut self, open: bool) -> Self {
@@ -159,81 +164,18 @@ impl<'a, Message: 'a> Sheet<'a, Message> {
         }
         self
     }
-    fn drag(
-        &self,
-        state: &mut State,
-        event: &Event,
-        bounds: Rectangle,
-        host_height: f32,
-        cursor: mouse::Cursor,
-        shell: &mut Shell<'_, Message>,
-    ) -> bool
-    where
-        Message: Clone,
-    {
-        let Some(handler) = &self.on_height else {
-            return false;
-        };
-        if !self.open || self.placement != Placement::Bottom {
-            return false;
+    fn gap(&self, size: Size) -> f32 {
+        if self.detached && self.placement == Placement::Bottom {
+            16.0_f32.min(size.width / 8.).min(size.height / 8.)
+        } else {
+            0.0
         }
-        let handle = Rectangle {
-            height: 32.0,
-            ..bounds
-        };
-        let mut consumed = false;
-        match event {
-            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
-                if cursor.is_over(handle) && state.progress.value >= 0.999 =>
-            {
-                state.drag = cursor.position().map(|p| (p.y, bounds.height));
-                consumed = true;
-            }
-            Event::Mouse(mouse::Event::CursorMoved { position }) if state.drag.is_some() => {
-                let (start, height) = state.drag.unwrap();
-                shell.publish(handler((height + start - position.y).clamp(
-                    56.0,
-                    (host_height - 24.0_f32.min(host_height / 4.0)).max(56.0),
-                )));
-                consumed = true;
-            }
-            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
-                if state.drag.is_some() =>
-            {
-                let (start, height) = state.drag.take().unwrap();
-                let height = cursor
-                    .position()
-                    .map_or(height, |p| height + start - p.y)
-                    .clamp(56.0, host_height.max(56.0));
-                if height < 80.0
-                    && let Some(dismiss) = &self.dismiss
-                {
-                    shell.publish(dismiss.clone());
-                } else {
-                    let snapped = self
-                        .snaps
-                        .iter()
-                        .filter(|h| **h < host_height)
-                        .min_by(|a, b| (**a - height).abs().total_cmp(&(**b - height).abs()))
-                        .copied()
-                        .unwrap_or(height);
-                    shell.publish(handler(snapped));
-                }
-                consumed = true;
-            }
-            Event::Window(window::Event::Unfocused) | Event::Mouse(mouse::Event::CursorLeft) => {
-                if let Some((_, height)) = state.drag.take() {
-                    shell.publish(handler(height));
-                    consumed = true;
-                }
-            }
-            _ => {}
-        }
-        if consumed {
-            shell.capture_event();
-            shell.request_redraw();
-        }
-        consumed
+    }
+    fn max_height(&self, size: Size) -> f32 {
+        (size.height - 56.0_f32.min(size.height / 4.0) - self.gap(size)).max(0.0)
+    }
+    fn focus_on_open(&self) -> bool {
+        self.open && self.modal && (self.placement == Placement::Start || self.handle.is_some())
     }
     fn bounds(&self, size: Size, progress: f32) -> Rectangle {
         match self.placement {
@@ -253,13 +195,17 @@ impl<'a, Message: 'a> Sheet<'a, Message> {
                 }
             }
             Placement::Bottom => {
-                let width = self.width.min(size.width);
-                let height = self
-                    .height
-                    .min((size.height - 56.0_f32.min(size.height / 4.0)).max(0.0));
+                let gap = self.gap(size);
+                let width = self.width.min((size.width - gap * 2.).max(0.0));
+                let height = if self.handle.is_some() {
+                    self.height.max(handle::MIN_HEIGHT)
+                } else {
+                    self.height
+                }
+                .min(self.max_height(size));
                 Rectangle {
                     x: (size.width - width) / 2.0,
-                    y: size.height - height * progress,
+                    y: size.height - (height + gap) * progress,
                     width,
                     height,
                 }
@@ -274,6 +220,13 @@ impl<'a, Message: 'a> Sheet<'a, Message> {
         progress: f32,
     ) -> layout::Node {
         let bounds = self.bounds(size, progress);
+        if let Some(handle) = &self.handle {
+            handle.set(
+                bounds.height,
+                self.max_height(size),
+                self.open && progress >= 0.999,
+            );
+        }
         self.content
             .as_widget_mut()
             .layout(
@@ -301,6 +254,9 @@ impl<'a, Message: 'a> Sheet<'a, Message> {
         let radius = match (self.placement, self.modal) {
             (Placement::Side, true) => theme.shapes.left(crate::ShapeScale::Large),
             (Placement::Start, _) => theme.shapes.right(crate::ShapeScale::Large),
+            (Placement::Bottom, _) if self.detached => {
+                theme.shapes.corners(crate::ShapeScale::ExtraLarge)
+            }
             (Placement::Bottom, _) => theme.shapes.top(crate::ShapeScale::ExtraLarge),
             _ => 0.0.into(),
         };
@@ -335,25 +291,7 @@ impl<'a, Message: 'a> Sheet<'a, Message> {
                     theme.colors.surface
                 },
             );
-            if self.on_height.is_some() && self.placement == Placement::Bottom {
-                renderer.fill_quad(
-                    renderer::Quad {
-                        bounds: Rectangle {
-                            x: bounds.center_x() - 16.0,
-                            y: bounds.y + 12.0,
-                            width: 32.0,
-                            height: 4.0,
-                        },
-                        border: Border {
-                            radius: 2.0.into(),
-                            ..Default::default()
-                        },
-                        ..Default::default()
-                    },
-                    theme.colors.on_surface_variant,
-                );
-            }
-            if !self.modal {
+            if !self.modal && !(self.detached && self.placement == Placement::Bottom) {
                 renderer.fill_quad(
                     renderer::Quad {
                         bounds: Rectangle {
@@ -396,8 +334,35 @@ impl<'a, Message: 'a> Sheet<'a, Message> {
 /// subscriptions are required. Modal sheets block input until their exit ends.
 pub fn host<'a, Message: Clone + 'a>(
     background: impl Into<Element<'a, Message>>,
-    sheet: Sheet<'a, Message>,
+    mut sheet: Sheet<'a, Message>,
 ) -> Element<'a, Message> {
+    if sheet.placement != Placement::Start {
+        let mut padding = iced::Padding::from(tokens::spacing::LG);
+        let header: Element<'a, Message> = if sheet.placement == Placement::Bottom
+            && let Some(on_height) = sheet.on_height.take()
+        {
+            let geometry = handle::Geometry::default();
+            sheet.handle = Some(geometry.clone());
+            padding.top = 0.0;
+            Element::new(handle::Handle {
+                geometry,
+                on_height,
+                snaps: std::mem::take(&mut sheet.snaps),
+                dismiss: sheet.dismiss.clone(),
+            })
+        } else {
+            widget::space().height(0).into()
+        };
+        let body = widget::container(sheet.content)
+            .padding(padding)
+            .width(Length::Fill)
+            .height(Length::Fill);
+        // Keep the scrollable in slot one when a handle is added or removed.
+        sheet.content = widget::Column::from_vec(vec![header, body.into()])
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into();
+    }
     Element::new(Host {
         background: background.into(),
         sheet,
@@ -417,9 +382,9 @@ struct State {
     content_suspended: bool,
     cancel_background: bool,
     background_suspended: bool,
-    outside_pressed: bool,
+    modal_press: Option<(Pointer, bool)>,
     inactive: bool,
-    drag: Option<(f32, f32)>,
+    had_handle: bool,
     focus_pending: bool,
 }
 impl State {
@@ -442,10 +407,10 @@ impl<'s, Message: Clone + 's> Widget<Message, Theme, Renderer> for Host<'s, Mess
             content_suspended: false,
             cancel_background: self.sheet.open && self.sheet.modal,
             background_suspended: false,
-            outside_pressed: false,
+            modal_press: None,
             inactive: false,
-            drag: None,
-            focus_pending: self.sheet.open && self.sheet.placement == Placement::Start,
+            had_handle: self.sheet.handle.is_some(),
+            focus_pending: self.sheet.focus_on_open(),
         })
     }
     fn children(&self) -> Vec<Tree> {
@@ -455,11 +420,15 @@ impl<'s, Message: Clone + 's> Widget<Message, Theme, Renderer> for Host<'s, Mess
         tree.children[0].diff(&self.background);
         tree.children[1].diff(&self.sheet.content);
         let state = tree.state.downcast_mut::<State>();
-        if state.was_open != self.sheet.open || state.was_modal != self.sheet.modal {
-            state.outside_pressed = false;
-            state.focus_pending = self.sheet.open && self.sheet.placement == Placement::Start;
-            state.drag = None;
-            state.cancel_content |= !self.sheet.open;
+        if state.was_open != self.sheet.open
+            || state.was_modal != self.sheet.modal
+            || state.had_handle != self.sheet.handle.is_some()
+        {
+            state.modal_press = None;
+            state.focus_pending = self.sheet.focus_on_open();
+            state.cancel_content |=
+                !self.sheet.open || (state.had_handle && state.was_modal != self.sheet.modal);
+            state.had_handle = self.sheet.handle.is_some();
             state.cancel_background |= self.sheet.open && self.sheet.modal;
             state.was_open = self.sheet.open;
             state.was_modal = self.sheet.modal;
@@ -542,7 +511,7 @@ impl<'s, Message: Clone + 's> Widget<Message, Theme, Renderer> for Host<'s, Mess
             state.inactive = !focused;
         }
         if matches!(event, Event::Window(window::Event::Unfocused)) {
-            state.outside_pressed = false;
+            state.modal_press = None;
         }
         let now = match event {
             Event::Window(window::Event::RedrawRequested(now)) => *now,
@@ -630,18 +599,6 @@ impl<'s, Message: Clone + 's> Widget<Message, Theme, Renderer> for Host<'s, Mess
                     );
                 });
             }
-        }
-        if !self.sheet.modal
-            && self.sheet.drag(
-                state,
-                event,
-                layout.child(1).bounds(),
-                layout.bounds().height,
-                cursor,
-                shell,
-            )
-        {
-            return;
         }
         if blocked {
             crate::activity::update_covered(
@@ -935,23 +892,17 @@ impl<'s, Message: Clone + 's> Overlay<Message, Theme, Renderer> for SheetOverlay
         ) {
             return;
         }
-        if matches!(event, Event::Mouse(mouse::Event::ButtonPressed(_))) {
+        if matches!(
+            event,
+            Event::Mouse(mouse::Event::ButtonPressed(_))
+                | Event::Touch(iced::touch::Event::FingerPressed { .. })
+        ) {
             crate::focus::clear(
                 &mut self.sheet.content,
                 self.tree,
                 layout.child(0),
                 renderer,
             );
-        }
-        if self.sheet.drag(
-            self.state,
-            event,
-            layout.child(0).bounds(),
-            layout.bounds().height,
-            cursor,
-            shell,
-        ) {
-            return;
         }
         if is_escape(event) {
             if self.sheet.open
@@ -963,23 +914,29 @@ impl<'s, Message: Clone + 's> Overlay<Message, Theme, Renderer> for SheetOverlay
             shell.capture_event();
             return;
         }
-        let outside = cursor.position().is_some() && !cursor.is_over(layout.child(0).bounds());
-        match event {
-            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
-                self.state.outside_pressed = outside && self.sheet.open
+        let panel = layout.child(0).bounds();
+        match pointer_event(event, cursor) {
+            Some(Phase::Down(pointer, p)) if self.sheet.open => {
+                self.state
+                    .modal_press
+                    .get_or_insert((pointer, !panel.contains(p)));
             }
-            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {
-                if self.state.outside_pressed
-                    && outside
+            Some(Phase::Up(pointer, p)) => {
+                if let Some((_, true)) = self.state.modal_press.take_if(|(id, _)| *id == pointer)
+                    && !panel.contains(p)
                     && self.sheet.open
                     && self.sheet.outside
                     && let Some(message) = &self.sheet.dismiss
                 {
                     shell.publish(message.clone());
                 }
-                self.state.outside_pressed = false;
             }
-            Event::Window(window::Event::Unfocused) => self.state.outside_pressed = false,
+            Some(Phase::Lost(pointer)) => {
+                self.state.modal_press.take_if(|(id, _)| *id == pointer);
+            }
+            _ if matches!(event, Event::Window(window::Event::Unfocused)) => {
+                self.state.modal_press = None;
+            }
             _ => {}
         }
         if self.sheet.open {
@@ -1070,6 +1027,48 @@ impl<'s, Message: Clone + 's> Overlay<Message, Theme, Renderer> for SheetOverlay
         }
     }
 }
+// Sheets live at the root. Both the scrim and handle must match a release
+// to its original pointer, including when another finger is on the screen.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Pointer {
+    Mouse,
+    Finger(iced::touch::Finger),
+}
+
+#[derive(Clone, Copy)]
+enum Phase {
+    Down(Pointer, iced::Point),
+    Move(Pointer, iced::Point),
+    Up(Pointer, iced::Point),
+    Lost(Pointer),
+}
+
+fn pointer_event(event: &Event, cursor: mouse::Cursor) -> Option<Phase> {
+    use Pointer::{Finger, Mouse};
+    use iced::touch;
+    Some(match *event {
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
+            Phase::Down(Mouse, cursor.position()?)
+        }
+        Event::Mouse(mouse::Event::CursorMoved { position }) => Phase::Move(Mouse, position),
+        Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => cursor
+            .position()
+            .map_or(Phase::Lost(Mouse), |p| Phase::Up(Mouse, p)),
+        Event::Mouse(mouse::Event::CursorLeft) => Phase::Lost(Mouse),
+        Event::Touch(touch::Event::FingerPressed { id, position }) => {
+            Phase::Down(Finger(id), position)
+        }
+        Event::Touch(touch::Event::FingerMoved { id, position }) => {
+            Phase::Move(Finger(id), position)
+        }
+        Event::Touch(touch::Event::FingerLifted { id, position }) => {
+            Phase::Up(Finger(id), position)
+        }
+        Event::Touch(touch::Event::FingerLost { id, .. }) => Phase::Lost(Finger(id)),
+        _ => return None,
+    })
+}
+
 fn is_input(event: &Event) -> bool {
     !matches!(event, Event::Window(_))
 }

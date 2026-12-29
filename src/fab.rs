@@ -22,6 +22,7 @@ pub enum FabColor {
 /// See the [rendered examples](crate::guide::components::fab) for appearance variants and interaction.
 pub struct Fab<'a, Message> {
     typography: crate::Typography,
+    target_size: crate::TargetSize,
     icon: Element<'a, Message>,
     label: Option<widget::text::Fragment<'a>>,
     size: FabSize,
@@ -53,6 +54,7 @@ pub struct Fab<'a, Message> {
 pub fn fab<'a, Message: 'a>(icon: impl Into<Element<'a, Message>>) -> Fab<'a, Message> {
     Fab {
         typography: crate::Typography::default(),
+        target_size: crate::TargetSize::Compact,
         icon: icon.into(),
         label: None,
         size: FabSize::Regular,
@@ -92,6 +94,11 @@ pub fn extended_fab<'a, Message: 'a>(
     }
 }
 impl<'a, Message: 'a> Fab<'a, Message> {
+    /// Reserve a minimum interaction area around the visible control.
+    pub fn target_size(mut self, size: crate::TargetSize) -> Self {
+        self.target_size = size;
+        self
+    }
     pub(crate) fn with_typography(mut self, typography: crate::Typography) -> Self {
         self.typography = typography;
         self
@@ -172,6 +179,7 @@ impl<'a, Message: Clone + 'a> From<Fab<'a, Message>> for Element<'a, Message> {
             icon.into()
         };
         Button::new(content)
+            .target_size(value.target_size)
             .width(if extended {
                 Length::Shrink
             } else {

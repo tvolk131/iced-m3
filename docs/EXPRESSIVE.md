@@ -59,7 +59,9 @@ custom passive content; it does not rewrite that content's font or artwork.
 Dimensions are logical pixels. `ButtonShape::Round` uses rounded ends;
 `ButtonShape::Square` uses size-specific rounded corners. Selected toggle actions
 use the opposite shape. Explicit radius/corner overrides retain their geometry.
-These are visible container sizes, not a new invisible touch-target policy.
+The table gives visible sizes. Reserve extra space for small actions with
+`.target_size(TargetSize::Touch)`. See the
+[interaction target guide](https://github.com/tvolk131/iced-m3/blob/master/docs/THEMING.md#interaction-targets).
 
 ```rust
 use iced::widget::svg;

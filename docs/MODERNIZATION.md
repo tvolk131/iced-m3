@@ -10,10 +10,11 @@ request and CI before the next step starts.
   widths and size-dependent spacing, use fill for scrolled app bars, align tall
   list items from measured content, share state opacities and mark inactive
   slider endpoints. See [the fidelity notes](FIDELITY.md).
-- [ ] **2. Interaction targets and keyboard access.** Separate visual bounds
+- [x] **2. Interaction targets and keyboard access.** Separate visual bounds
   from reserved hit areas, preserve compact layouts, check adjacent and nested
   actions, and make the bottom-sheet handle a 48-unit focusable control with
   click and keyboard snap cycling. Include a detached desktop sheet option.
+  See [target sizing](THEMING.md#interaction-targets) and [sheets](SHEETS.md).
 - [ ] **3. Sliders.** Share single and range geometry, handle feedback, track
   gaps, stops, sizes, value labels, vertical orientation and centered values.
   Demonstrate explicit baseline and Expressive layout choices.
