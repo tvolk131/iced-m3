@@ -15,6 +15,8 @@ pub struct ListItem<'a, Message> {
     selected: bool,
     disabled: bool,
     width: Length,
+    recipe: crate::Recipe,
+    group_edges: Option<(bool, bool)>,
 }
 #[cfg_attr(iced_m3_doc_media, doc = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/generated/list_item-primary.md")))]
 pub fn list_item<'a, Message>(headline: impl Into<String>) -> ListItem<'a, Message> {
@@ -29,9 +31,17 @@ pub fn list_item<'a, Message>(headline: impl Into<String>) -> ListItem<'a, Messa
         selected: false,
         disabled: false,
         width: Length::Fill,
+        recipe: crate::Recipe::Baseline,
+        group_edges: None,
     }
 }
 impl<'a, Message> ListItem<'a, Message> {
+    /// Use Expressive spacing and selection corners. Use [`segmented_list`]
+    /// to coordinate edges across neighboring rows.
+    pub fn recipe(mut self, recipe: crate::Recipe) -> Self {
+        self.recipe = recipe;
+        self
+    }
     pub(crate) fn with_typography(mut self, typography: crate::Typography) -> Self {
         self.typography = typography;
         self
@@ -76,6 +86,8 @@ impl<'a, Message: Clone + 'a> From<ListItem<'a, Message>> for Element<'a, Messag
     fn from(item: ListItem<'a, Message>) -> Self {
         let disabled = item.disabled;
         let selected = item.selected;
+        let expressive = item.recipe == crate::Recipe::Expressive;
+        let segmented = item.group_edges.is_some();
         let line_heights = [
             item.overline.as_ref().map(|_| TypeScale::LabelSmall),
             Some(TypeScale::BodyLarge),
@@ -119,9 +131,9 @@ impl<'a, Message: Clone + 'a> From<ListItem<'a, Message>> for Element<'a, Messag
             );
         }
         let mut row = widget::Row::new()
-            .padding([8, 16])
+            .padding([if expressive { 10 } else { 8 }, 16])
             .width(Length::Fill)
-            .spacing(16)
+            .spacing(if expressive { 12 } else { 16 })
             .align_y(iced::Alignment::Center);
         if let Some(leading) = item.leading {
             row = row.push(leading);
@@ -135,7 +147,7 @@ impl<'a, Message: Clone + 'a> From<ListItem<'a, Message>> for Element<'a, Messag
             text_index,
             line_heights,
         });
-        Button::new(body)
+        let button = Button::new(body)
             .minimum_height(row_minimum(line_heights.iter().flatten().count()))
             .variant(ButtonVariant::Text)
             .radius(0.0)
@@ -145,16 +157,49 @@ impl<'a, Message: Clone + 'a> From<ListItem<'a, Message>> for Element<'a, Messag
                 (
                     if selected {
                         theme.colors.secondary_container
+                    } else if segmented {
+                        theme.colors.surface
                     } else {
                         Color::TRANSPARENT
                     },
-                    theme.colors.on_surface_variant,
+                    if disabled {
+                        crate::theme::alpha(theme.colors.on_surface, 0.38)
+                    } else if expressive && selected {
+                        theme.colors.on_secondary_container
+                    } else {
+                        theme.colors.on_surface_variant
+                    },
                 )
             })
             .on_press_maybe(if disabled { None } else { item.action })
-            .interactive_children(disabled)
-            .into()
+            .interactive_children(disabled);
+        if expressive {
+            let (first, last) = item.group_edges.unwrap_or_default();
+            button
+                .collection_item(selected, crate::ShapeScale::Large, first, last)
+                .into()
+        } else {
+            button.into()
+        }
     }
+}
+
+/// A group of Expressive rows separated by 2px gaps. The first and last
+/// outside corners and all selected corners use the large shape role.
+/// Place on a contrasting container so the gaps remain visible. Selection
+/// belongs to the caller and may include any number of rows.
+pub fn segmented_list<'a, Message: Clone + 'a>(
+    items: impl IntoIterator<Item = ListItem<'a, Message>>,
+) -> widget::Column<'a, Message, Theme> {
+    let items: Vec<_> = items.into_iter().collect();
+    let count = items.len();
+    widget::Column::with_children(items.into_iter().enumerate().map(|(index, mut item)| {
+        item.recipe = crate::Recipe::Expressive;
+        item.group_edges = Some((index == 0, index + 1 == count));
+        item.into()
+    }))
+    .width(Length::Fill)
+    .spacing(2)
 }
 
 fn row_minimum(lines: usize) -> f32 {

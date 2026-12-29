@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Add opt-in Expressive navigation with a flexible 64px bar, horizontal
+  destinations, 96px rails and a recipe-aware adaptive layout. Flexible app
+  bars support subtitles and centered titles during collapse.
+- Add contained search and `search_app_bar` with independent actions. Add
+  `segmented_list` and grouped vertical menus with standard and vibrant
+  palettes. Use `.multi_select(true)` to keep menus open across choices.
 - Add `FabSize::Medium` for 80px FABs. **Compatibility** — exhaustive matches
   on `FabSize` need a new arm. Expressive extended actions support 56, 80 and
   96px heights. Use `.accent(true)` for solid accent fills.

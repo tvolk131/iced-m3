@@ -309,9 +309,12 @@ doc_examples! {
                 .selected(selected).disabled(disabled).on_press(Message::Toggle(!selected)).into()
         },
         make: |s| view(s.active, false),
-        variants: || list([list_item("One-line item").into(),
-            list_item("Two-line item").supporting_text("Supporting text").trailing(badge(2)).into(),
-            view(true, false), view(false, true)]).into(),
+        variants: || surface(segmented_list([
+            list_item("One-line item").on_press(Message::Action),
+            list_item("Two-line item").supporting_text("Supporting text").trailing(badge(2))
+                .selected(true).on_press(Message::Action),
+            list_item("Unavailable").disabled(true),
+        ])).into(),
     }
     menu {
         title: "Menu", size: (320.0, 260.0), scale: 1, budget: 600_000,
@@ -322,7 +325,13 @@ doc_examples! {
                 MenuItem::new("Share", Message::Action), MenuItem::separator(),
                 MenuItem::new("Delete", Message::Dismiss).disabled(true)]).into()
         },
-        make: |_| view(), variants: || view(),
+        make: |_| view(),
+        variants: || menu("Actions", [
+            MenuItem::new("Shared", Message::Select(0)).selected(true),
+            MenuItem::new("Pinned", Message::Select(1)),
+            MenuItem::group_break(),
+            MenuItem::new("Reset", Message::Dismiss),
+        ]).recipe(Recipe::Expressive).multi_select(true).vibrant(true).into(),
     }
     select {
         title: "Select", size: (340.0, 300.0), scale: 1, budget: 700_000,
@@ -377,30 +386,34 @@ doc_examples! {
         },
         make: |s| view(AppBarVariant::Large, s.progress),
         variants: || widget::column![view(AppBarVariant::Small, 0.0), view(AppBarVariant::CenterAligned, 0.0),
-            view(AppBarVariant::Medium, 0.0), view(AppBarVariant::Large, 0.0)].spacing(16).into(),
+            app_bar("Workspace").recipe(Recipe::Expressive).variant(AppBarVariant::Medium).subtitle("Shared files"),
+            app_bar("Workspace").recipe(Recipe::Expressive).variant(AppBarVariant::Large).centered(true)
+                .subtitle("Shared files")].spacing(12).into(),
     }
     navigation_bar {
         title: "Navigation bar", size: (400.0, 140.0), scale: 1, budget: 500_000,
-        compare: false, animated: true, variants_size: (400.0, 320.0),
+        compare: false, animated: true, variants_size: (460.0, 340.0),
         caption: "Select Notes, then Home. Destinations publish a value; the application owns routing and page content.",
-        view: fn view(selected: u8, disabled: bool) -> Element<'static, Message> {
+        view: fn view(selected: u8, recipe: Recipe, horizontal: bool) -> Element<'static, Message> {
             let symbol = || icon(widget::svg::Handle::from_memory(br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/></svg>"#));
             navigation_bar([NavigationItem::new(0, "Home", symbol()), NavigationItem::new(1, "Notes", symbol()).badge(3),
-                NavigationItem::new(2, "Archive", symbol()).disabled(true)], Some(selected)).disabled(disabled).on_select(Message::Select).into()
+                NavigationItem::new(2, "Archive", symbol()).disabled(true)], Some(selected)).recipe(recipe).horizontal(horizontal).on_select(Message::Select).into()
         },
-        make: |s| view(u8::from(s.active), false),
-        variants: || widget::column![view(0, false), view(1, true)].spacing(24).into(),
+        make: |s| view(u8::from(s.active), Recipe::Baseline, false),
+        variants: || widget::column![view(0, Recipe::Baseline, false), view(1, Recipe::Expressive, false),
+            view(0, Recipe::Expressive, true)].spacing(12).into(),
     }
     navigation_rail {
         title: "Navigation rail", size: (340.0, 280.0), scale: 1, budget: 600_000,
-        compare: false, animated: true, variants_size: (400.0, 370.0),
+        compare: false, animated: true, variants_size: (432.0, 370.0),
         caption: "Application state expands the rail from 80 to 280 logical pixels and collapses it again. Selection remains stable during the transition.",
-        view: fn view(expanded: bool) -> Element<'static, Message> {
+        view: fn view(expanded: bool, recipe: Recipe) -> Element<'static, Message> {
             let symbol = || icon(widget::svg::Handle::from_memory(br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/></svg>"#));
             navigation_rail([NavigationItem::new(0, "Home", symbol()), NavigationItem::new(1, "Notes", symbol()).badge(3),
-                NavigationItem::new(2, "Archive", symbol()).disabled(true)], Some(0)).expanded(expanded).on_select(Message::Select).into()
+                NavigationItem::new(2, "Archive", symbol()).disabled(true)], Some(0)).recipe(recipe).expanded(expanded).on_select(Message::Select).into()
         },
-        make: |s| view(s.active), variants: || widget::row![view(false), view(true)].spacing(8).into(),
+        make: |s| view(s.active, Recipe::Baseline),
+        variants: || widget::row![view(false, Recipe::Expressive), view(true, Recipe::Expressive)].spacing(8).into(),
     }
     segmented_buttons {
         title: "Segmented buttons", size: (360.0, 100.0), scale: 1, budget: 450_000,
@@ -512,7 +525,11 @@ doc_examples! {
                 .results(list([list_item("Design notes").supporting_text("Updated today").on_press(Message::Action).into(),
                     list_item("Design decisions").on_press(Message::Action).into()])).into()
         },
-        make: |s| view(s.active), variants: || view(false),
+        make: |s| view(s.active),
+        variants: || widget::column![view(false),
+            search_app_bar(search_bar("Find a file", "").on_open(Message::Action))
+                .action(button("New").variant(ButtonVariant::Text).on_press(Message::Action)),
+        ].spacing(16).into(),
     }
     split_button {
         title: "Split button", size: (340.0, 240.0), scale: 1, budget: 500_000,

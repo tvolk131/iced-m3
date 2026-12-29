@@ -1,5 +1,6 @@
 //! Controlled desktop navigation rail. Page content and routing belong to the app.
-use crate::{Button, ButtonVariant, Element, Theme, TypeScale, tokens};
+use crate::{Button, ButtonVariant, Element, Recipe, Theme, TypeScale, tokens};
+mod flexible;
 use iced::{Border, Color, Length, widget};
 use std::rc::Rc;
 pub struct NavigationItem<'a, Value, Message> {
@@ -53,6 +54,9 @@ pub struct NavigationRail<'a, Value, Message> {
     disabled: bool,
     expanded: bool,
     modal_surface: bool,
+    recipe: Recipe,
+    narrow: bool,
+    centered: bool,
 }
 #[cfg_attr(iced_m3_doc_media, doc = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/generated/navigation_rail-primary.md")))]
 pub fn navigation_rail<'a, Value, Message>(
@@ -69,9 +73,26 @@ pub fn navigation_rail<'a, Value, Message>(
         disabled: false,
         expanded: false,
         modal_surface: false,
+        recipe: Recipe::Baseline,
+        narrow: false,
+        centered: false,
     }
 }
 impl<'a, Value, Message> NavigationRail<'a, Value, Message> {
+    pub fn recipe(mut self, recipe: Recipe) -> Self {
+        self.recipe = recipe;
+        self
+    }
+    /// Use the 80px collapsed width in the Expressive recipe.
+    pub fn narrow(mut self, narrow: bool) -> Self {
+        self.narrow = narrow;
+        self
+    }
+    /// Center destinations between the header and footer while they fit.
+    pub fn centered(mut self, centered: bool) -> Self {
+        self.centered = centered;
+        self
+    }
     pub(crate) fn with_typography(mut self, typography: crate::Typography) -> Self {
         self.typography = typography;
         self
@@ -106,6 +127,15 @@ pub enum NavigationLayout {
     ExpandedRail,
 }
 impl NavigationLayout {
+    /// With the Expressive recipe, keep the bar through medium window
+    /// widths. Its items become horizontal at 600px. Use a rail from 840px.
+    pub fn for_recipe(width: f32, recipe: Recipe) -> Self {
+        if recipe == Recipe::Expressive && width < 840. {
+            Self::Bar
+        } else {
+            Self::for_width(width)
+        }
+    }
     pub fn for_width(width: f32) -> Self {
         if width < 600.0 {
             Self::Bar
@@ -116,8 +146,13 @@ impl NavigationLayout {
         }
     }
     pub fn rail_width(self) -> f32 {
+        self.rail_width_for(Recipe::Baseline)
+    }
+    /// Default width before an explicit narrow-rail override.
+    pub fn rail_width_for(self, recipe: Recipe) -> f32 {
         match self {
             Self::Bar => 0.0,
+            Self::Rail if recipe == Recipe::Expressive => 96.,
             Self::Rail => tokens::size::NAV_RAIL,
             Self::ExpandedRail => 280.0,
         }
@@ -133,6 +168,8 @@ pub fn adaptive_navigation<'a, Message: 'a>(
 /// Bottom navigation for three to five top-level destinations.
 /// See the [rendered examples](crate::guide::components::navigation_bar).
 pub struct NavigationBar<'a, Value, Message> {
+    recipe: Recipe,
+    horizontal: Option<bool>,
     typography: crate::Typography,
     items: Vec<NavigationItem<'a, Value, Message>>,
     selected: Option<Value>,
@@ -145,6 +182,8 @@ pub fn navigation_bar<'a, Value, Message>(
     selected: Option<Value>,
 ) -> NavigationBar<'a, Value, Message> {
     NavigationBar {
+        recipe: Recipe::Baseline,
+        horizontal: None,
         typography: crate::Typography::default(),
         items: items.into_iter().collect(),
         selected,
@@ -153,6 +192,16 @@ pub fn navigation_bar<'a, Value, Message>(
     }
 }
 impl<'a, Value, Message> NavigationBar<'a, Value, Message> {
+    /// The flexible 64px bar adapts to its own available width.
+    pub fn recipe(mut self, recipe: Recipe) -> Self {
+        self.recipe = recipe;
+        self
+    }
+    /// Override automatic item orientation on the Expressive bar.
+    pub fn horizontal(mut self, horizontal: bool) -> Self {
+        self.horizontal = Some(horizontal);
+        self
+    }
     pub(crate) fn with_typography(mut self, typography: crate::Typography) -> Self {
         self.typography = typography;
         self
@@ -291,8 +340,22 @@ impl<'a, Value: PartialEq + 'a, Message: Clone + 'a> From<NavigationBar<'a, Valu
             .width(Length::Fill)
             .align_y(iced::Alignment::Center);
         let handler = bar.handler.filter(|_| !bar.disabled);
+        let count = bar.items.len();
         for item in bar.items {
             let selected = Some(&item.value) == bar.selected.as_ref();
+            if bar.recipe == Recipe::Expressive {
+                row = row.push(flexible::destination(
+                    item,
+                    selected,
+                    handler.clone(),
+                    flexible::Arrangement::Bar {
+                        horizontal: bar.horizontal,
+                        count,
+                    },
+                    &bar.typography,
+                ));
+                continue;
+            }
             row = row.push(destination(
                 item,
                 selected,
@@ -300,6 +363,22 @@ impl<'a, Value: PartialEq + 'a, Message: Clone + 'a> From<NavigationBar<'a, Valu
                 NavigationLayout::Bar,
                 &bar.typography,
             ));
+        }
+        if bar.recipe == Recipe::Expressive {
+            let width = if bar.horizontal == Some(false) {
+                f32::INFINITY
+            } else {
+                (count as f32 * 144.).max(600.)
+            };
+            return crate::focus::group_with_active(
+                widget::container(widget::container(row).max_width(width))
+                    .center_x(Length::Fill)
+                    .style(|theme: &Theme| widget::container::Style {
+                        background: Some(theme.colors.surface_container.into()),
+                        ..Default::default()
+                    }),
+                active,
+            );
         }
         crate::focus::group_with_active(
             widget::container(row)
@@ -328,7 +407,12 @@ impl<'a, Value: PartialEq + 'a, Message: Clone + 'a> From<NavigationRail<'a, Val
         } else {
             NavigationLayout::Rail
         };
-        let width = layout.rail_width();
+        let expressive = rail.recipe == Recipe::Expressive;
+        let width = if rail.narrow {
+            layout.rail_width()
+        } else {
+            layout.rail_width_for(rail.recipe)
+        };
         let active = rail
             .items
             .iter()
@@ -336,12 +420,24 @@ impl<'a, Value: PartialEq + 'a, Message: Clone + 'a> From<NavigationRail<'a, Val
             .position(|i| Some(&i.value) == rail.selected.as_ref())
             .unwrap_or(0);
         let mut column = widget::Column::new()
-            .spacing(if rail.expanded { 4 } else { 8 })
+            .spacing(if rail.expanded || expressive { 4 } else { 8 })
             .align_x(iced::Alignment::Center)
             .width(Length::Fill);
         let handler = rail.handler.filter(|_| !rail.disabled);
         for item in rail.items {
             let selected = Some(&item.value) == rail.selected.as_ref();
+            if expressive {
+                column = column.push(flexible::destination(
+                    item,
+                    selected,
+                    handler.clone(),
+                    flexible::Arrangement::Rail {
+                        expanded: rail.expanded,
+                    },
+                    &rail.typography,
+                ));
+                continue;
+            }
             column = column.push(destination(
                 item,
                 selected,
@@ -350,17 +446,20 @@ impl<'a, Value: PartialEq + 'a, Message: Clone + 'a> From<NavigationRail<'a, Val
                 &rail.typography,
             ));
         }
-        let destinations = crate::focus::group_with_active(
-            widget::scrollable(column)
-                .width(Length::Fill)
-                .height(Length::Fill),
-            active,
-        );
+        let scroll = widget::scrollable(column).width(Length::Fill);
+        let destinations = if rail.centered {
+            crate::focus::group_with_active(
+                widget::container(scroll).center_y(Length::Fill),
+                active,
+            )
+        } else {
+            crate::focus::group_with_active(scroll.height(Length::Fill), active)
+        };
         let mut body = widget::Column::new();
         if let Some(header) = rail.header {
             body = body
                 .push(widget::container(header).center_x(Length::Fill))
-                .push(widget::space().height(16));
+                .push(widget::space().height(if expressive { 24 } else { 16 }));
         }
         let mut body = body.push(destinations).width(Length::Fill).spacing(8);
         if let Some(footer) = rail.footer {
@@ -368,7 +467,9 @@ impl<'a, Value: PartialEq + 'a, Message: Clone + 'a> From<NavigationRail<'a, Val
         }
         crate::rail_motion::animated_width(
             widget::container(body)
-                .padding(if rail.expanded {
+                .padding(if expressive {
+                    iced::Padding::ZERO.top(44).bottom(12)
+                } else if rail.expanded {
                     iced::Padding::from([12, 20])
                 } else {
                     iced::Padding::from([12, 0])
@@ -377,7 +478,7 @@ impl<'a, Value: PartialEq + 'a, Message: Clone + 'a> From<NavigationRail<'a, Val
                 .height(Length::Fill)
                 .style(move |theme: &Theme| widget::container::Style {
                     background: (!rail.modal_surface).then_some(
-                        if rail.expanded {
+                        if rail.expanded && !expressive {
                             theme.colors.surface_container
                         } else {
                             theme.colors.surface

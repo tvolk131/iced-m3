@@ -194,6 +194,7 @@ pub struct Button<'a, Message> {
     shape_override: bool,
     motion_scheme: Option<crate::MotionScheme>,
     pressed_roles: Option<[crate::ShapeScale; 4]>,
+    selected_radius: Option<crate::ShapeScale>,
     grouped: bool,
     split: Option<Side>,
     group_compression: (f32, f32),
@@ -256,6 +257,7 @@ impl<'a, Message: 'a> Button<'a, Message> {
             shape_override: false,
             motion_scheme: None,
             pressed_roles: None,
+            selected_radius: None,
             grouped: false,
             split: None,
             group_compression: (0.0, 0.0),
@@ -479,6 +481,30 @@ impl<'a, Message: 'a> Button<'a, Message> {
         self.corners = None;
         self.radius_role = None;
         self
+    }
+    /// Shared shape transition for segmented lists and vertical menus.
+    pub(crate) fn collection_item(
+        mut self,
+        selected: bool,
+        outer: crate::ShapeScale,
+        first: bool,
+        last: bool,
+    ) -> Self {
+        let top = if first {
+            outer
+        } else {
+            crate::ShapeScale::ExtraSmall
+        };
+        let bottom = if last {
+            outer
+        } else {
+            crate::ShapeScale::ExtraSmall
+        };
+        self.selected_radius = Some(outer);
+        self.selected(selected)
+            .corner_roles([top, top, bottom, bottom])
+            .pressed_roles([crate::ShapeScale::Medium; 4])
+            .expressive(true)
     }
     pub(crate) fn press_amount(tree: &Tree) -> f32 {
         tree.state.downcast_ref::<State>().shape.value
@@ -1160,7 +1186,8 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
                     alpha(c.on_surface, 0.38),
                 )
             }
-        } else if !enabled {
+        } else if !enabled && self.selected_radius.is_none() {
+            // Collection palettes keep the group surface behind disabled rows.
             (
                 if matches!(
                     self.variant,
@@ -1267,7 +1294,10 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
                 f32::from(self.selected)
             };
             let round = bounds.height.min(bounds.width) / 2.;
-            let selected = |r: f32| r.min(round) + (round - r.min(round)) * amount.clamp(0., 1.);
+            let target = self
+                .selected_radius
+                .map_or(round, |role| theme.shapes.radius(role).min(round));
+            let selected = |r: f32| r.min(round) + (target - r.min(round)) * amount.clamp(0., 1.);
             radius = iced::border::Radius {
                 top_left: selected(radius.top_left),
                 top_right: selected(radius.top_right),

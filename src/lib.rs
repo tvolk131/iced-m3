@@ -114,14 +114,14 @@ pub use widgets::{Recipe, Widgets};
 
 pub use app_bar::{AppBar, AppBarVariant, app_bar};
 pub use fab::{Fab, FabColor, FabSize, extended_fab, fab};
-pub use list::{ListItem, list, list_item};
+pub use list::{ListItem, list, list_item, segmented_list};
 pub use navigation::{
     NavigationBar, NavigationItem, NavigationLayout, NavigationRail, adaptive_navigation,
     modal_navigation_rail, navigation_bar, navigation_rail,
 };
 pub use progress::{Progress, circular_progress, linear_progress};
 pub use range_slider::{RangeSlider, range_slider};
-pub use search::{Search, search_bar};
+pub use search::{Search, SearchAppBar, search_app_bar, search_bar};
 pub use segmented::{Segment, SegmentSelection, SegmentedButtons, segmented_buttons};
 pub use sheet::{Sheet, bottom_sheet, side_sheet};
 pub use slider::{Slider, SliderSize, slider};

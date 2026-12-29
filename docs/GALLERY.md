@@ -37,6 +37,14 @@ the window to move trailing tools into the overflow menu. Switch the toolbar
 palette, then open the floating + menu. Scroll through its actions or use
 arrow keys and Escape. The close button stays in place.
 
+In **Workspace → Components → Navigation and search**, check **Use Expressive
+navigation in the gallery**. Resize through 600, 840 and 1200px to compare
+vertical and horizontal bar items, a collapsed rail and the expanded rail.
+Drag the slider to collapse the sample title. The Filters menu stays open
+while you change multiple selections. Its choices, the segmented rows and
+the search entry all use the Files tab's query and filters. The star limits
+results to pinned files. The separate settings button opens Settings.
+
 **Workspace → Files** also supports search, recent queries, Shared/Pinned filters,
 and a two-handle age range. Search expands into a docked panel or a full-window
 view on narrow windows. Selecting a result opens its detail sheet. **Components →

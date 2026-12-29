@@ -192,6 +192,24 @@ impl PopupState {
         shell.request_redraw();
     }
 }
+#[derive(Clone, Copy)]
+pub(crate) enum Paper<'a> {
+    Default,
+    High,
+    Expressive {
+        vibrant: bool,
+        groups: &'a [crate::menu::GroupBreak],
+    },
+}
+impl Paper<'_> {
+    fn inset(self) -> f32 {
+        match self {
+            Self::Expressive { .. } => 4.,
+            _ => 8.,
+        }
+    }
+}
+
 pub(crate) struct Anchored<'a, 'b, Message> {
     pub content: &'a mut Element<'b, Message>,
     pub tree: &'a mut Tree,
@@ -206,7 +224,7 @@ pub(crate) struct Anchored<'a, 'b, Message> {
     pub reveal: Option<f32>,
     pub surface: Option<(crate::ShapeScale, u8)>,
     pub plain_surface: bool,
-    pub surface_high: bool,
+    pub paper: Paper<'a>,
     pub linear_focus: bool,
 }
 impl<Message: Clone> Overlay<Message, Theme, Renderer> for Anchored<'_, '_, Message> {
@@ -658,34 +676,50 @@ impl<Message: Clone> Overlay<Message, Theme, Renderer> for Anchored<'_, '_, Mess
             let mut surface_theme = theme.clone();
             surface_theme.colors.shadow.a *= paper;
             renderer.with_layer(layout.bounds(), |renderer| {
-                crate::elevation::draw_resizing(
-                    renderer,
-                    &surface_theme,
-                    reveal,
-                    bounds.height,
-                    radius,
-                    elevation as f32,
-                    layout.bounds(),
-                    cache,
-                );
-                renderer.fill_quad(
-                    renderer::Quad {
-                        bounds: reveal,
-                        border: iced::Border {
-                            radius: radius.into(),
+                let (color, groups) = match self.paper {
+                    Paper::High => (theme.colors.surface_container_high, &[][..]),
+                    Paper::Default => (theme.colors.surface_container, &[][..]),
+                    Paper::Expressive { vibrant, groups } => (
+                        if vibrant {
+                            theme.colors.tertiary_container
+                        } else {
+                            theme.colors.surface_container_low
+                        },
+                        groups,
+                    ),
+                };
+                let mut paint = |bounds, full_height, shadow: &crate::elevation::Cache| {
+                    crate::elevation::draw_resizing(
+                        renderer,
+                        &surface_theme,
+                        bounds,
+                        full_height,
+                        radius,
+                        elevation as f32,
+                        layout.bounds(),
+                        shadow,
+                    );
+                    renderer.fill_quad(
+                        renderer::Quad {
+                            bounds,
+                            border: iced::Border {
+                                radius: radius.into(),
+                                ..Default::default()
+                            },
                             ..Default::default()
                         },
-                        ..Default::default()
-                    },
-                    crate::theme::alpha(
-                        if self.surface_high {
-                            theme.colors.surface_container_high
-                        } else {
-                            theme.colors.surface_container
-                        },
-                        paper,
-                    ),
-                );
+                        crate::theme::alpha(color, paper),
+                    );
+                };
+                if groups.is_empty() {
+                    paint(reveal, bounds.height, cache);
+                } else {
+                    crate::menu::group_surfaces(layout.child(0), groups, cache, |area, shadow| {
+                        if let Some(visible) = area.intersection(&reveal) {
+                            paint(visible, area.height, shadow);
+                        }
+                    });
+                }
                 let inset = if self.plain_surface {
                     0.0
                 } else {
@@ -694,8 +728,8 @@ impl<Message: Clone> Overlay<Message, Theme, Renderer> for Anchored<'_, '_, Mess
                 let content_clip = Rectangle {
                     x: reveal.x + inset,
                     width: (reveal.width - 2. * inset).max(0.),
-                    y: reveal.y + 8.0,
-                    height: (reveal.height - 16.0).max(0.0),
+                    y: reveal.y + self.paper.inset(),
+                    height: (reveal.height - 2. * self.paper.inset()).max(0.0),
                 };
                 if content_clip.height > 0.0
                     && (self.plain_surface

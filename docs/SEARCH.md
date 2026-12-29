@@ -12,7 +12,7 @@ global timer, or application animation messages are required.
 `.on_submit(message)` handles Enter. Keep the widget mounted when closed so its
 native input/scroll state and exit animation survive rebuilds.
 
-The closed bar is 56px high, with a 28px radius, 24px search icon, Body Large
+The baseline closed bar is 56px high, with a 28px radius, 24px search icon, Body Large
 typography and `surface_container_high`. It expands into a docked view on windows
 at least 600px wide and fills smaller windows. `.full_screen(bool)` overrides
 that choice. The bar is capped at 720px; docked views are at least 360px when the
@@ -27,19 +27,32 @@ scroll independently. Escape closes a nested menu before requesting search
 dismissal. Outside dismissal requires a press and release outside. Search captures
 pointer, wheel and keyboard input through its exit transition.
 
-Expansion uses Standard easing over `theme.motion.search_enter` (300ms), and
-collapse uses `search_exit` (250ms). Both can be zero. Reversing a transition starts
-at its current geometry. Motion stops requesting frames once settled; a focused
-native text input can still schedule its own caret blink. Timing is a library
-choice informed by baseline Material motion, not a claim of a single mandatory
-M3 duration across platforms. This version animates the container geometry; icon
-morphing, staggered content motion and Expressive springs are not implemented.
+The default transition uses `theme.motion.search_enter` (300ms) and
+`search_exit` (250ms). Theme motion schemes and reduced motion apply.
+Reversing starts at the current geometry. A focused native text input can
+still schedule its own caret blink after the transition settles.
 
-Search is an anchored widget, not a root modal host. It does not provide a complete
-focus trap or restore a previously focused background field. Avoid opening it
-programmatically during an unrelated background drag. Screen-reader semantics,
-keyboard result traversal and asynchronous search/cancellation remain application
-or future accessibility work.
+### Contained search
+
+Set `.recipe(Recipe::Expressive)` for a rounded field above separate results.
+Standalone search reserves 24px margins on each side. The focused field uses
+12px inside the panel. The docked view occupies 360–720px when space allows,
+with a scrim behind it. Its requested height has a 240px minimum and a cap
+of two thirds of the window, with the window cap taking priority. Smaller
+windows use the full surface. See [Google's search measurements](https://m3.material.io/components/search/specs).
+
+Wrap the builder in `search_app_bar(search)` to place it in a 64px header.
+The wrapper defaults to contained search. An explicit recipe on the search
+builder wins. Put a short independent action inside the closed field with
+`Search::trailing`. Use `.leading` and `.action` on the wrapper for actions
+outside it. The field fills the available width up to 312px, then uses half
+the available space clamped to 312–720px. The wrapper supplies its own
+padding. `.scrolled(true)` changes the header and field fills.
+
+Search captures input through exit. Tab moves among controls in the open
+panel. Keep asynchronous queries, cancellation and routing in the application.
+Search does not restore focus to an unrelated background field. Avoid opening
+it during an unrelated background drag.
 
 ## Chips
 

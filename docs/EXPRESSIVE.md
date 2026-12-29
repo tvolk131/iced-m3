@@ -246,8 +246,9 @@ spring comparisons.
 
 Theme-owned typography/shape schemes are available through the
 [theming guide](THEMING.md); Expressive opt-in preserves their overrides.
-Remaining Expressive work includes current navigation variants and a broader
-component-by-component fidelity audit.
+See [navigation and structured content](NAVIGATION.md) for adaptive bars,
+rails, segmented lists, vertical menus and the limits of the current motion.
+[Contained search](SEARCH.md#contained-search) also supports a global app bar.
 The existing general accessibility, locale and renderer boundaries still apply.
 
 ## Reference profile

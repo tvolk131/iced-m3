@@ -10,7 +10,8 @@ use unicode_segmentation::UnicodeSegmentation;
 
 type Paragraph = <Renderer as text::Renderer>::Paragraph;
 
-pub(super) struct Title {
+pub(crate) struct Title {
+    width: Length,
     text: String,
     size: f32,
     line_height: f32,
@@ -23,9 +24,10 @@ struct State {
     paragraph: Paragraph,
 }
 impl Title {
-    pub(super) fn new(text: String, size: f32, line_height: f32, centered: bool) -> Self {
+    pub(crate) fn new(text: String, size: f32, line_height: f32, centered: bool) -> Self {
         fonts::ensure_loaded();
         Self {
+            width: Length::Fill,
             text,
             size,
             line_height,
@@ -33,7 +35,11 @@ impl Title {
             font: fonts::REGULAR,
         }
     }
-    pub(super) fn font(mut self, font: iced::Font) -> Self {
+    pub(crate) fn shrink(mut self) -> Self {
+        self.width = Length::Shrink;
+        self
+    }
+    pub(crate) fn font(mut self, font: iced::Font) -> Self {
         self.font = font;
         self
     }
@@ -92,7 +98,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Title {
         tree::State::new(State::default())
     }
     fn size(&self) -> Size<Length> {
-        Size::new(Length::Fill, Length::Fixed(self.line_height))
+        Size::new(self.width, Length::Fixed(self.line_height))
     }
     fn layout(&mut self, tree: &mut Tree, _: &Renderer, limits: &layout::Limits) -> layout::Node {
         let size = limits.resolve(Length::Fill, self.line_height, Size::ZERO);
@@ -109,7 +115,11 @@ impl<Message> Widget<Message, Theme, Renderer> for Title {
             state.paragraph = self.fit(size.width).1;
             state.key = Some(key);
         }
-        layout::Node::new(size)
+        layout::Node::new(limits.resolve(
+            self.width,
+            self.line_height,
+            state.paragraph.min_bounds(),
+        ))
     }
     fn operate(&mut self, _: &mut Tree, l: Layout<'_>, _: &Renderer, op: &mut dyn Operation) {
         op.text(None, l.bounds(), &self.text);

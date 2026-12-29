@@ -35,12 +35,16 @@ Native accessibility and automatic RTL layout remain [open](LIMITATIONS.md).
   selection, read-only values, counters and suggestions.
 - [x] **5. Actions.** Coordinate [FAB and extended FAB sizes and colors](SHEETS.md#floating-actions),
   [FAB menus, split button states and toolbar overflow](EXPRESSIVE.md#expressive-actions).
-- [ ] **6. Navigation and collections.** Add adaptive bars and rails, flexible
+- [x] **6. Navigation and collections.** Add [adaptive bars and rails](NAVIGATION.md), flexible
   app bars and search, segmented lists and vertical menu variants. Preserve
   keyboard and multi-selection behavior.
 
-Checkpoint after step 6 — compare the gallery across widths, color schemes and
-motion settings. Exercise keyboard navigation and check packaged media size.
+**Step 6 checkpoint.** Gallery references at 390, 720, 900 and 1220px cover
+both bar orientations, both rail widths, light and dark colors and reduced
+motion. Keyboard tests exercise resize, focus restoration in cascading menus
+and repeated selection. The [search app bar](SEARCH.md#contained-search)
+keeps inside and outside actions separate. Updated appearance grids share
+the existing component pages and the 9.8 MB compressed package budget.
 
 ## New controls and release readiness
 
