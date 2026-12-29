@@ -87,7 +87,9 @@ default role. Tracking remains metadata: iced's public text API cannot apply it.
 Use `Recipe` to choose a layout when building a view. The factory applies
 it to single and range sliders, [fields](https://github.com/tvolk131/iced-m3/blob/master/docs/FIELDS.md) including date and
 time inputs, text areas, selects, [selectable chips](https://github.com/tvolk131/iced-m3/blob/master/docs/SEARCH.md#chips),
-extended FABs, FAB menus, split buttons and custom toolbars.
+extended FABs, FAB menus, split buttons, custom toolbars,
+[adaptive navigation](https://github.com/tvolk131/iced-m3/blob/master/docs/NAVIGATION.md),
+app bars, search, list items and vertical menus.
 For [adaptive icon actions](https://github.com/tvolk131/iced-m3/blob/master/docs/EXPRESSIVE.md#expressive-actions),
 `widgets.action_toolbar(...)` starts with Expressive geometry and uses the
 factory's typography for menu labels.

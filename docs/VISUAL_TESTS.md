@@ -1,7 +1,7 @@
 # Visual regression tests
 
 Every current component family has reference-image coverage. The suite stores
-3,149 PNGs across component states, timed animation frames and gallery
+3,187 PNGs across component states, timed animation frames and gallery
 compositions. These complement the ordinary interaction tests. A passing
 comparison means the rendered pixels match the reviewed reference; it does not
 establish complete Material 3 compliance. This guide owns the current reference
@@ -181,6 +181,7 @@ every component or motion scheme.
 | Switches, checkboxes, radios | Timed hover/press/release, both initial values, disabled during press; mixed/error checkbox examples |
 | Fields | Floating label moves up and back at fixed times; filled, error, wrapped supporting text, disabled and secure states |
 | Tabs | Primary/secondary, icons, badges and disabled items; moving indicator at 0/50/100/200 ms |
+| Expressive navigation and collections | Compact and horizontal bars, narrow and expanded rails, title collapse, segmented row selection, grouped menus, cascades, contained search and gallery layouts from 320 to 1220px |
 | Rail, app bar, lists | Selection, hover, long title ellipsis, supporting text, child controls and a trailing menu |
 | Menus, context menus, selects | Edge placement, selected/disabled/destructive items, shortcuts and a select above a dialog |
 | Dialogs | Narrow composition, nested popups and snackbar layering; fixed actions during entrance, scrolling, resizing and action-row wrapping |

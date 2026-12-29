@@ -1,17 +1,88 @@
 # Navigation and structured content
 
-Current update: [adaptive navigation and catalog completion](COMPLETION.md) supersedes earlier milestone notes about keyboard support, HCT palettes, pickers, sheet dragging, FAB expansion and Expressive previews.
+The application owns the selected destination, page content, menu choices and
+scroll position. Use `Recipe::Expressive` on a builder or on `theme.widgets()`
+to choose the new geometry. Motion and reduced motion are separate theme settings.
 
-Milestone 4 adds primary/secondary tabs, lists, a small app bar and a navigation
-rail. The gallery is now a small Workspace / Activity / Settings application.
-It also closes the switch hover and icon-button color gaps from the visual audit.
-The implementation stays on released upstream iced 0.14 with no new dependency.
+## Adaptive navigation
+
+Use `NavigationLayout::for_recipe(width, recipe)` or the factory's
+`adaptive_navigation` method. Apply the same recipe to the bar or rail you
+return. Widths below are logical pixels in the available pane.
+
+| Width | Baseline | Expressive |
+| --- | --- | --- |
+| Below 600 | 80px bar | 64px bar with labels below icons |
+| 600–839 | 80px rail | 64px bar with labels beside icons |
+| 840–1199 | 80px rail | 96px rail |
+| 1200 and up | 280px expanded rail | 280px expanded rail |
+
+The free `adaptive_navigation` helper and `NavigationLayout::for_width` keep
+the baseline policy. Use `layout.rail_width_for(recipe)` to reserve space.
+The breakpoints are gallery defaults. You can keep a bar in a wider pane,
+use `.horizontal(bool)` to fix its orientation, or use `.narrow(true)` for an
+80px Expressive rail. Set `.expanded(bool)` yourself to override the policy.
+
+A flexible bar centers its destinations at wider sizes. The active indicator
+is 56×32px above a label and 40px high beside one. The entire slot handles
+activation. Bar labels ellipsize at grapheme boundaries. Rail labels wrap,
+and `.centered(true)` centers the group while it fits. Expanded destinations
+use a 56px high indicator. Use `selected_icon` for filled artwork. Wrap
+navigation in `focus::scope` for roving focus. Tab enters the selected enabled
+item, arrows move focus and Enter or Space selects. Rotating the label layout
+or expanding the same rail preserves keyboard focus. Swapping the entire
+widget between a bar and rail can replace the focus target.
+
+## Flexible app bars
+
+Use `app_bar(title).recipe(Recipe::Expressive)` with the existing variants.
+A subtitle also requests the flexible layout. `.centered(true)` centers both
+lines. The title and subtitle shorten independently as they approach the
+leading and trailing actions. Set `.collapse(progress)` from 0 to 1 to
+collapse a medium or large title to the small layout. Allow additional
+height for a larger type scale.
+
+| Variant | Title only | With subtitle | Title and subtitle roles |
+| --- | --- | --- | --- |
+| Small or center aligned | 64px | 64px | Title Large and Label Medium |
+| Medium | 112px | 136px | Headline Medium and Label Large |
+| Large | 120px | 152px | Display Small and Title Medium |
+
+The control row allows 48px actions. Size custom artwork and decide which
+actions fit. See [search app bars](SEARCH.md#contained-search) for a search
+entry with separate actions inside and outside the field.
+
+## Lists and vertical menus
+
+- `segmented_list(rows)` coordinates 16px outside corners, 4px inside corners
+  and 2px gaps. Place it on a contrasting surface. Set `.selected(bool)` on
+  each row to round its corners and use the secondary container color.
+  Selection can include multiple rows. `list_item(...).recipe(Recipe::Expressive)`
+  uses the new spacing and selection style for an individual row.
+- `menu(...).recipe(Recipe::Expressive)` uses a low surface container.
+  `.vibrant(true)` uses a tertiary container. Checks and a contrasting fill
+  identify selected items. Rows reserve at least 48px for desktop and touch
+  input, up from the 44px AndroidX item token.
+- Use `MenuItem::group_break()` for a 2px gap between groups. If the popup
+  needs to scroll, the groups share one surface. Use `MenuItem::separator()`
+  for a divider. Both are skipped by keyboard navigation.
+- By default choosing a leaf closes the entire menu. `.multi_select(true)`
+  keeps it open across selections, including in submenus. Update the model
+  and rebuild the items with their new `.selected(...)` values. Escape returns
+  one level. See [desktop keyboard interaction](DESKTOP.md#cascading-menus).
+
+These choices follow Google's December 17, 2026 guidance for
+[navigation bars](https://m3.material.io/components/navigation-bar/specs),
+[rails](https://m3.material.io/components/navigation-rail/specs),
+[app bars](https://m3.material.io/components/app-bars/specs),
+[lists](https://m3.material.io/components/lists/specs) and
+[menus](https://m3.material.io/components/menus/guidelines), with the
+[pinned AndroidX tokens](MODERNIZATION.md#compatibility-and-evidence).
 
 ## Baseline Material 3 reference
 
 The measurements below use Google's baseline Material Web v0.192 tokens, consistent
-with the existing components. New Material 3 Expressive variants are outside this
-milestone. Typography uses the already bundled Roboto and shared type scale.
+with the existing components. Typography uses the already bundled Roboto and shared type scale.
 
 | Component | Implemented baseline | Reference |
 | --- | --- | --- |
@@ -51,43 +122,22 @@ use the new `surface_container_highest` role. References:
 - App bars take a title, optional leading content and any number of trailing actions.
   The application drives `.scrolled(bool)` from its own scroll state. Scrolling
   changes the fill. Use `.scrolled_shadow(true)` to also cast a level-2 shadow.
-- Rails scroll their header and destinations when tall; the optional footer stays
-  below the scrolling area. Rail hover feedback covers the icon pill and remains
-  visible on the selected destination. Supply passive, square icon content.
+- Rails keep their header and footer outside the scrolling destinations.
+  Use passive square icon content. The modal host uses the expanded rail and
+  the same selection callback.
 
-The gallery changes navigation at 700px, keeping application preferences and tab
-values intact. Workspace contains Overview, Files and Components tabs. Activity
-supports an unread filter and mark-read rows/checkboxes. Settings contains theme,
-form and selection examples. The app bar's More menu opens preferences, changes
-window width or shows confirmation feedback. It uses the same public components
-as downstream applications; there is no gallery-only routing abstraction.
+## Limits and verification
 
-![The updated gallery](gallery.png)
+Lists build every row. For very large collections, use application-side
+paging or virtualization. Tabs do not automatically reveal a programmatic
+selection. The app supplies action overflow, routing, history and custom
+artwork. Rail expansion animates width. Destination icons change immediately,
+and cascading panels use a highlighted parent row without animated panel
+corner changes. Native screen-reader support and automatic RTL layout remain
+[open](LIMITATIONS.md).
 
-![Activity at a narrow width in the dark theme](navigation-activity-dark.png)
-
-## Deliberate limits
-
-This remains a mouse-first desktop preview. Keyboard tab traversal, arrow-key
-selection, focus rings, screen-reader semantics and focus restoration are still
-deferred. Tabs do not automatically reveal programmatic selection in a scrolled
-strip. Lists are not virtualized; long labels wrap and can grow beyond baseline
-row heights. Avatars/images and secondary text arrangements use ordinary iced
-composition. App bars do not collapse; rail selection changes immediately with
-animated hover/press feedback, while tabs animate their indicator. A navigation
-bar/drawer, routing/history framework, switch thumb icons and pointer-origin
-ripples are outside this milestone. Theme tones and easing remain approximations.
-
-## Verification
-
-Nineteen component interaction/render tests and two gallery flow tests were added.
-They cover overflow scrolling, disabled and interrupted gestures, child-vs-row
-actions, nested menu overlays, root dialog blocking, state across rebuilds, long
-app-bar title clipping, tab badge visibility, finite indicator/halo motion and
-rendering under scroll translations. Gallery flows exercise navigation at wide
-and narrow widths, persistent settings and unread filtering.
-
-The visual generators produce sixteen gallery cases and four focused navigation
-cases for each renderer. Focused fixtures intentionally use a small square ink
-marker to make inherited icon foregrounds easy to compare. The gallery uses cached
-SVG icons. See [VALIDATION.md](VALIDATION.md) for executed checks and platform limits.
+The [gallery](GALLERY.md) exercises four window sizes, light and dark colors
+and both motion settings. Tests cover resizing with keyboard focus, scrolling
+through short menus and rails, selecting across nested menus, large text,
+interrupted selection and independent row actions. See the
+[visual suite](VISUAL_TESTS.md) for reproduction instructions.

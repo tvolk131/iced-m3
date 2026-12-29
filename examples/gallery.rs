@@ -78,6 +78,8 @@ enum ActivityTab {
 #[derive(Clone)]
 struct Gallery {
     navigation_modal_open: bool,
+    expressive_navigation: bool,
+    header_collapse: f32,
     rail_expanded: Option<bool>,
     editor_open: bool,
     editor_discard_open: bool,
@@ -177,6 +179,8 @@ impl Default for Gallery {
     fn default() -> Self {
         Self {
             navigation_modal_open: false,
+            expressive_navigation: false,
+            header_collapse: 0.,
             rail_expanded: None,
             editor_open: false,
             editor_discard_open: false,
@@ -281,6 +285,8 @@ impl Default for Gallery {
 #[derive(Clone, Debug)]
 enum Message {
     NavigationModal(bool),
+    ExpressiveNavigation(bool),
+    HeaderCollapse(f32),
     RailExpanded(bool),
     EditorOpen,
     EditorCancel,
@@ -387,6 +393,8 @@ enum Message {
 impl Gallery {
     fn update(&mut self, message: Message) -> iced::Task<Message> {
         match message {
+            Message::ExpressiveNavigation(enabled) => self.expressive_navigation = enabled,
+            Message::HeaderCollapse(progress) => self.header_collapse = progress,
             Message::NavigationModal(open) => self.navigation_modal_open = open,
             Message::RailExpanded(expanded) => self.rail_expanded = Some(expanded),
             Message::EditorOpen => {
@@ -770,10 +778,18 @@ impl Gallery {
     fn valid(&self) -> bool {
         !self.name.trim().is_empty() && self.email.contains('@') && self.email.contains('.')
     }
+    fn navigation_recipe(&self) -> Recipe {
+        if self.expressive_navigation {
+            Recipe::Expressive
+        } else {
+            Recipe::Baseline
+        }
+    }
     fn view(&self) -> Element<'_, Message> {
         let content = responsive(move |size| {
             let background = responsive(move |size| {
-                let navigation_layout = NavigationLayout::for_width(size.width);
+                let recipe = self.navigation_recipe();
+                let navigation_layout = NavigationLayout::for_recipe(size.width, recipe);
                 let narrow = navigation_layout == NavigationLayout::Bar;
                 let unread = self.read.iter().filter(|read| !**read).count() as u32;
                 let rail: Element<'_, Message> = if narrow {
@@ -788,6 +804,7 @@ impl Gallery {
                         ],
                         Some(self.page),
                     )
+                    .recipe(recipe)
                     .on_select(Message::Page)
                     .expanded(
                         self.rail_expanded
@@ -819,6 +836,7 @@ impl Gallery {
                         ],
                         Some(self.page),
                     )
+                    .recipe(recipe)
                     .on_select(Message::Page)
                     .into()
                 } else {
@@ -840,7 +858,7 @@ impl Gallery {
                     {
                         280.0
                     } else {
-                        80.0
+                        NavigationLayout::Rail.rail_width_for(recipe)
                     }
                     - gutter * 2.0)
                     .clamp(0.0, 1040.0);
@@ -952,6 +970,7 @@ impl Gallery {
                 ],
                 Some(self.page),
             )
+            .recipe(self.navigation_recipe())
             .on_select(Message::Page)
             .header(
                 row![
@@ -1072,7 +1091,8 @@ impl Gallery {
         ))
     }
     fn app_header(&self, layout: NavigationLayout) -> AppBar<'_, Message> {
-        app_bar(self.page.title()).action(menu(
+        let recipe = self.navigation_recipe();
+        let more = menu(
             "More",
             [
                 MenuItem::new("Review preferences", Message::Open),
@@ -1112,7 +1132,9 @@ impl Gallery {
                 MenuItem::separator(),
                 MenuItem::new("Show confirmation", Message::ShowNotice),
             ],
-        ))
+        )
+        .recipe(recipe);
+        app_bar(self.page.title()).recipe(recipe).action(more)
     }
     fn workspace_editor(&self) -> iced_m3::Dialog<'_, Message> {
         iced_m3::full_screen_dialog(
@@ -1170,6 +1192,7 @@ impl Gallery {
                 self.loading_progress(),
                 self.primary_actions(),
                 self.action_lab(),
+                self.navigation_lab(),
                 self.chip_variants(),
                 self.modern_components(),
                 self.switch_states(),
@@ -2091,6 +2114,79 @@ impl Gallery {
             container(menu).align_right(Length::Fill).align_bottom(180),
         ].spacing(16)).variant(SurfaceVariant::Outlined).into()
     }
+    fn navigation_lab(&self) -> Element<'_, Message> {
+        use iced_m3::{AppBarVariant, TargetSize, search_app_bar, segmented_list};
+        let filters = menu(
+            "Filters",
+            [
+                MenuItem::new("Shared", Message::FilterShared).selected(self.filter_shared),
+                MenuItem::new("Pinned", Message::FilterPinned).selected(self.filter_pinned),
+                MenuItem::group_break(),
+                MenuItem::new("Clear filters", Message::ClearFilters),
+            ],
+        )
+        .recipe(Recipe::Expressive)
+        .vibrant(true)
+        .multi_select(true);
+        let action = |icon| icon_button(icon).target_size(TargetSize::Touch);
+        let count = self.matching_files().len();
+        let title = app_bar("Files")
+            .variant(AppBarVariant::Large)
+            .recipe(Recipe::Expressive)
+            .subtitle(format!(
+                "{count} matching file{}",
+                if count == 1 { "" } else { "s" }
+            ))
+            .collapse(self.header_collapse)
+            .scrolled(self.header_collapse > 0.)
+            .leading(action(Icon::Workspace).on_press(Message::WorkspaceTab(WorkspaceTab::Files)))
+            .action(filters);
+        let search = search_app_bar(
+            search_bar("Search files", &self.query)
+                .trailing(
+                    action(Icon::Star)
+                        .selected(self.filter_pinned)
+                        .on_press(Message::FilterPinned),
+                )
+                .open(self.search_open)
+                .on_open(Message::SearchOpen)
+                .on_close(Message::SearchClose)
+                .on_input(Message::Query)
+                .on_submit(Message::SearchSubmit)
+                .results(self.file_results(320., true)),
+        )
+        .action(action(Icon::Settings).on_press(Message::Page(Page::Settings)));
+        let filter = |text, selected, message: Message| {
+            list_item(text)
+                .selected(selected)
+                .on_press(message.clone())
+                .trailing(checkbox(selected).on_toggle(move |_| message.clone()))
+        };
+        surface(
+            column![
+                typography("Navigation and search", TypeScale::TitleLarge),
+                checkbox(self.expressive_navigation)
+                    .label("Use Expressive navigation in the gallery")
+                    .on_toggle(Message::ExpressiveNavigation),
+                muted(
+                    "Resize the window to try the bar and rails. Drag to collapse the title below.",
+                    TypeScale::BodyMedium
+                ),
+                slider(0.0..=1.0, self.header_collapse).on_change(Message::HeaderCollapse),
+                column![title, search],
+                muted(
+                    "Search and filter the same files here or in the Files tab.",
+                    TypeScale::BodyMedium
+                ),
+                segmented_list([
+                    filter("Shared files", self.filter_shared, Message::FilterShared),
+                    filter("Pinned files", self.filter_pinned, Message::FilterPinned),
+                ]),
+            ]
+            .spacing(16),
+        )
+        .into()
+    }
     fn remember_search(&mut self) {
         let query = self.query.trim().to_owned();
         if !query.is_empty() {
@@ -2251,6 +2347,7 @@ impl Gallery {
             column![
                 typography("Find a file", TypeScale::TitleLarge),
                 search_bar("Search files", &self.query)
+                    .recipe(self.navigation_recipe())
                     .open(self.search_open)
                     .on_open(Message::SearchOpen)
                     .on_close(Message::SearchClose)
@@ -3893,6 +3990,63 @@ mod tests {
                 ui.frame();
                 let scheme = if dark { "dark" } else { "light" };
                 ui.capture_at(500, &format!("gallery-actions/{scheme}/{width}"));
+            }
+        }
+    }
+    #[test]
+    fn expressive_navigation_keeps_page_and_search_preferences_across_layouts() {
+        let mut gallery = Gallery::default();
+        assert_eq!(gallery.navigation_recipe(), Recipe::Baseline);
+        let _ = gallery.update(Message::ExpressiveNavigation(true));
+        let _ = gallery.update(Message::HeaderCollapse(0.6));
+        let _ = gallery.update(Message::FilterShared);
+        let _ = gallery.update(Message::Query("checklist".into()));
+        assert_eq!(gallery.navigation_recipe(), Recipe::Expressive);
+        for width in [390., 720., 900., 1220.] {
+            assert_eq!(click_and_update(&mut gallery, width, "Activity"), 1);
+            assert_eq!(gallery.page, Page::Activity);
+            assert_eq!(click_and_update(&mut gallery, width, "Workspace"), 1);
+            assert_eq!(gallery.page, Page::Workspace);
+        }
+        let _ = gallery.update(Message::WorkspaceTab(WorkspaceTab::Files));
+        assert_eq!(gallery.matching_files(), [1]);
+        assert!(gallery.filter_shared);
+        assert_eq!(gallery.header_collapse, 0.6);
+    }
+    #[test]
+    #[ignore = "reference suite; run with --ignored"]
+    fn visual_references_navigation_gallery() {
+        for dark in [false, true] {
+            let scheme = if dark { "dark" } else { "light" };
+            for width in [320., 600.] {
+                let gallery = Gallery {
+                    dark,
+                    expressive_navigation: true,
+                    filter_shared: true,
+                    header_collapse: if width < 500. { 0. } else { 1. },
+                    ..Default::default()
+                };
+                let mut ui = visual_harness::Harness::new(
+                    container(gallery.navigation_lab()).padding(12),
+                    Size::new(width, if width < 500. { 790. } else { 610. }),
+                    gallery.theme(),
+                );
+                ui.capture_at(0, &format!("gallery-navigation/{scheme}/filters-{width}"));
+            }
+            for width in [390., 720., 900., 1220.] {
+                let gallery = Gallery {
+                    page: Page::Activity,
+                    dark,
+                    expressive_navigation: true,
+                    reduced_motion: dark,
+                    ..Default::default()
+                };
+                let mut ui = visual_harness::Harness::new(
+                    gallery.view(),
+                    Size::new(width, 660.),
+                    gallery.theme(),
+                );
+                ui.capture_at(0, &format!("gallery-navigation/{scheme}/shell-{width}"));
             }
         }
     }

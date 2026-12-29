@@ -16,17 +16,17 @@ Run `cargo xtask doc-media build` for the illustrated reference; see
 | Checkboxes | `checkbox(checked).label(...)` | Circular hover/press feedback; animated check/mixed marks; error and disabled states; 48px target |
 | Switches | `switch(checked).label(...)` | 52×32 track; 40px hover halo around the thumb, pressed thumb growth and finite selection motion |
 | Chips | `assist_chip`, `suggestion_chip`, `filter_chip`, `input_chip` | Four [baseline families](SEARCH.md#chips) and Expressive filter, input and people chips with independent menu and removal actions |
-| Search | `search_bar(placeholder, query)` | Controlled query/results/open state; expanding docked or full-window view, autofocus, clear/back/submit, scrolling and outside/Escape dismissal |
+| Search | `search_bar(placeholder, query)`, `search_app_bar(search)` | [Divided or contained search](SEARCH.md#contained-search), independent actions, docked or full-window results, autofocus, clear/back/submit and outside/Escape dismissal |
 | Radio buttons/groups | `radio(label, value, selected)`, `radio_group(options, selected)` | Controlled single selection; animated dot and circular hover/press feedback; disabled options |
-| Menus/selects | `menu(label, items)`, `menu_button(content, items)`, `context_menu(content, items)`, `select(label, options, selected)` | Baseline and Expressive select fields, anchored scrollable popups, disabled and selected items, separators, shortcut hints and Escape or outside dismissal |
+| Menus/selects | `menu(label, items)`, `menu_button(content, items)`, `context_menu(content, items)`, `select(label, options, selected)` | Baseline and Expressive select fields, standard or vibrant grouped menus, cascading submenus, multiple selection, scrolling and keyboard navigation |
 | Tooltips | `tooltip(content, hint)` | Plain text hint after 500ms; fits/flips within the window; does not intercept input |
 | Snackbars | `snackbar(text)`, `snackbar::host(background, notice)` | Actions persist by default. With `on_dismiss`, actionable notices have a close button and plain notices time out after four seconds. See [timing options](COOKBOOK.md#snackbar-feedback) |
 | Badges | `badge(count)`, `badge_dot()`, `badged(content, count)` | Count pill including `99+`; pass `None` to `badged` for a positioned dot |
 | Tabs | `tabs(items, selected)` | Primary/secondary; icons, badges, disabled items, animated indicator and optional horizontal scrolling |
-| Lists | `list(items)`, `list_item(headline)` | Supporting text/overline, leading/trailing content, row selection and independently interactive child controls |
-| App bar | `app_bar(title)` | Small, center-aligned, medium and large bars; controlled collapse, scrolled fill and optional shadow |
-| Navigation rail | `navigation_rail(items, selected)` | 80/280px collapsed/expanded rail with animated width, roving focus and overflow scrolling; modal host available |
-| Navigation bar/adaptive layout | `navigation_bar`, `adaptive_navigation` | Compact bar and app-owned selection; switches navigation layout based on available width |
+| Lists | `list(items)`, `list_item(headline)`, `segmented_list(rows)` | Supporting text, overlines, leading and trailing content, selectable grouped rows and independent child controls |
+| App bar | `app_bar(title)` | Small, centered, medium and large bars with flexible titles, subtitles, controlled collapse, scrolled fill and optional shadow |
+| Navigation rail | `navigation_rail(items, selected)` | 80 or 96px collapsed and 280px expanded, animated width, roving focus, scrolling and a modal host |
+| Navigation bar/adaptive layout | `navigation_bar`, `adaptive_navigation` | [Adaptive layouts](NAVIGATION.md) with app-owned selection, baseline bar or 64px flexible bar with vertical and horizontal labels |
 | Sliders | `slider(range, value)`, `range_slider(range, (lower, upper))` | Single or two-handle selection; continuous/stepped values, ticks/value bubble, hover/drag feedback, release callback and disabled states |
 | Segmented buttons | `segmented_buttons(items, selection)` | Controlled single/multiple selection, optional icons replaced by checks, connected outlines and animated selection colors |
 | Progress | `linear_progress(value)`, `circular_progress(value)` | Fractions in 0..=1, buffering, color cycles, indeterminate motion, wavy variants and pause; hidden indicators stop requesting frames |

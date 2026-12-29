@@ -23,6 +23,19 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[derive(Clone, Copy)]
+enum Separator {
+    Divider,
+    Gap,
+}
+
+#[derive(Clone, Copy, Default)]
+struct MenuStyle {
+    recipe: crate::Recipe,
+    vibrant: bool,
+    multi_select: bool,
+}
+
 pub struct MenuItem<'a, Message> {
     label: String,
     action: Option<Message>,
@@ -31,7 +44,7 @@ pub struct MenuItem<'a, Message> {
     leading: Option<Element<'a, Message>>,
     selected: bool,
     destructive: bool,
-    separator: bool,
+    separator: Option<Separator>,
     children: Option<Vec<MenuItem<'a, Message>>>,
     disabled: bool,
 }
@@ -45,7 +58,7 @@ impl<'a, Message> MenuItem<'a, Message> {
             leading: None,
             selected: false,
             destructive: false,
-            separator: false,
+            separator: None,
             children: None,
             disabled: false,
         }
@@ -54,7 +67,7 @@ impl<'a, Message> MenuItem<'a, Message> {
     pub fn submenu(label: impl Into<String>, items: impl IntoIterator<Item = Self>) -> Self {
         let mut item = Self::separator();
         item.label = label.into();
-        item.separator = false;
+        item.separator = None;
         item.children = Some(items.into_iter().collect());
         item
     }
@@ -67,9 +80,16 @@ impl<'a, Message> MenuItem<'a, Message> {
             leading: None,
             selected: false,
             destructive: false,
-            separator: true,
+            separator: Some(Separator::Divider),
             children: None,
             disabled: false,
+        }
+    }
+    /// Begin a new group after a gap, without a divider.
+    pub fn group_break() -> Self {
+        Self {
+            separator: Some(Separator::Gap),
+            ..Self::separator()
         }
     }
     pub fn supporting_text(mut self, text: impl Into<String>) -> Self {
@@ -146,6 +166,9 @@ impl Anchor {
 pub struct Menu<'a, Message> {
     trigger: Element<'a, Trigger<Message>>,
     content: Element<'a, Message>,
+    pending: Option<(Vec<MenuItem<'a, Message>>, crate::Typography)>,
+    style: MenuStyle,
+    groups: Vec<GroupBreak>,
     width: f32,
     max_height: f32,
     placement: Placement,
@@ -288,103 +311,24 @@ fn build<'a, Message: Clone + 'a>(
     let items: Vec<_> = items.into_iter().collect();
     let labels = items
         .iter()
-        .filter(|i| !i.separator && !i.disabled && (i.action.is_some() || i.children.is_some()))
+        .filter(|i| {
+            i.separator.is_none() && !i.disabled && (i.action.is_some() || i.children.is_some())
+        })
         .map(|i| i.label.trim().to_lowercase())
         .collect();
     let active = items
         .iter()
-        .filter(|i| !i.separator && !i.disabled && (i.action.is_some() || i.children.is_some()))
+        .filter(|i| {
+            i.separator.is_none() && !i.disabled && (i.action.is_some() || i.children.is_some())
+        })
         .position(|i| i.selected)
         .unwrap_or(0);
-    let count = items.iter().filter(|item| !item.separator).count();
-    let mut index = 0;
-    let rows = widget::Column::with_children(items.into_iter().map(|item| {
-        if item.separator {
-            return widget::container(crate::divider()).padding([8, 0]).into();
-        }
-        let mut row = widget::Row::new()
-            .spacing(12)
-            .align_y(iced::Alignment::Center);
-        if let Some(leading) = item.leading {
-            row = row.push(widget::container(leading).center_x(24).center_y(24));
-        }
-        let mut label = widget::column![typography.text(item.label, TypeScale::BodyLarge)]
-            .spacing(2)
-            .width(Length::Fill);
-        if let Some(supporting) = item.supporting {
-            label = label.push(typography.text(supporting, TypeScale::BodySmall));
-        }
-        row = row.push(label);
-        if let Some(shortcut) = item.shortcut {
-            row = row.push(typography.text(shortcut, TypeScale::BodySmall));
-        }
-        if item.children.is_some() {
-            row = row.push(Element::new(crate::glyph::Glyph::Next));
-        }
-        let selected = item.selected;
-        let destructive = item.destructive;
-        let row: Element<'a, Message> = row.into();
-        let trigger = Button::new(row.map(Trigger::Forward))
-            .variant(ButtonVariant::Text)
-            .radius(0.0)
-            .padding([12, 12])
-            .width(Length::Fill)
-            .palette(move |theme| {
-                let c = theme.colors;
-                if selected {
-                    (c.secondary_container, c.on_secondary_container)
-                } else {
-                    (
-                        Color::TRANSPARENT,
-                        if destructive { c.error } else { c.on_surface },
-                    )
-                }
-            })
-            .on_press_maybe(if item.disabled {
-                None
-            } else if item.children.is_some() {
-                Some(Trigger::Toggle)
-            } else {
-                item.action.map(Trigger::Forward)
-            });
-        let submenu = item.children.is_some();
-        let mut menu = build(
-            trigger.into(),
-            item.children.unwrap_or_default(),
-            false,
-            typography.clone(),
-        );
-        menu.item = true;
-        menu.submenu = submenu;
-        menu.disabled = item.disabled;
-        menu.placement = Placement::RightStart;
-        let row = crate::staged::part(
-            Element::from(menu),
-            crate::staged::Part::MenuRow(index, count),
-        );
-        index += 1;
-        row
-    }));
-    let content = widget::container(
-        widget::scrollable(rows).width(Length::Fill).direction(
-            widget::scrollable::Direction::Vertical(
-                widget::scrollable::Scrollbar::new()
-                    .width(3)
-                    .scroller_width(3)
-                    .spacing(3),
-            ),
-        ),
-    )
-    .padding([8, 0])
-    .width(Length::Fill)
-    .style(|theme: &Theme| widget::container::Style {
-        text_color: Some(theme.colors.on_surface),
-        ..Default::default()
-    })
-    .into();
     Menu {
         trigger,
-        content,
+        content: widget::space().into(),
+        pending: (!items.is_empty()).then_some((items, typography)),
+        style: MenuStyle::default(),
+        groups: Vec::new(),
         width: tokens::size::MENU_WIDTH,
         max_height: 360.0,
         placement: Placement::BottomStart,
@@ -401,6 +345,204 @@ fn build<'a, Message: Clone + 'a>(
         linear_focus: false,
         close_when: None,
     }
+}
+
+pub(crate) struct GroupBreak {
+    index: usize,
+    shadow: crate::elevation::Cache,
+}
+
+/// The view is a padded scrollable containing one column. Keep the interactive
+/// tree intact even when a short viewport needs a continuous scrolling surface.
+pub(crate) fn group_surfaces<'a>(
+    content: Layout<'_>,
+    groups: &'a [GroupBreak],
+    last_shadow: &'a crate::elevation::Cache,
+    mut paint: impl FnMut(Rectangle, &'a crate::elevation::Cache),
+) {
+    let mut area = content.bounds();
+    if !groups.is_empty() {
+        let scroll = content.child(0);
+        let rows = scroll.child(0);
+        if rows.bounds().height <= scroll.bounds().height {
+            let bottom = area.y + area.height;
+            for group in groups {
+                // 6px spacer + 2px row spacing on each side. Each group keeps
+                // 4px of its own padding, leaving a 2px gap between surfaces.
+                let split = rows.child(group.index).bounds().center_y();
+                area.height = split - 1. - area.y;
+                paint(area, &group.shadow);
+                area.y = split + 1.;
+            }
+            area.height = bottom - area.y;
+        }
+    }
+    paint(area, last_shadow);
+}
+
+fn rows<'a, Message: Clone + 'a>(
+    items: Vec<MenuItem<'a, Message>>,
+    typography: crate::Typography,
+    style: MenuStyle,
+    groups: &mut Vec<GroupBreak>,
+) -> Element<'a, Message> {
+    use crate::ShapeScale;
+    let expressive = style.recipe == crate::Recipe::Expressive;
+    let vibrant = expressive && style.vibrant;
+    let count = items.iter().filter(|i| i.separator.is_none()).count();
+    let mut index = 0;
+    let mut first = true;
+    let mut items = items.into_iter().enumerate().peekable();
+    let rows = widget::Column::with_children(std::iter::from_fn(|| {
+        let (position, item) = items.next()?;
+        if let Some(separator) = item.separator {
+            if expressive
+                && !first
+                && matches!(separator, Separator::Gap)
+                && items
+                    .peek()
+                    .is_some_and(|(_, next)| next.separator.is_none())
+            {
+                groups.push(GroupBreak {
+                    index: position,
+                    shadow: Default::default(),
+                });
+            }
+            first = true;
+            return Some(match separator {
+                Separator::Gap => widget::space()
+                    .height(if expressive { 6 } else { 8 })
+                    .into(),
+                Separator::Divider => widget::container(crate::divider()).padding([8, 0]).into(),
+            });
+        }
+        let last = items
+            .peek()
+            .is_none_or(|(_, next)| next.separator.is_some());
+        let selected = item.selected;
+        let destructive = item.destructive;
+        let submenu = item.children.is_some();
+        let mut row = widget::Row::new()
+            .spacing(12)
+            .align_y(iced::Alignment::Center);
+        if let Some(leading) = item.leading {
+            let size = if expressive { 20 } else { 24 };
+            row = row.push(widget::container(leading).center_x(size).center_y(size));
+        }
+        let mut label = widget::column![typography.text(item.label, TypeScale::BodyLarge)]
+            .spacing(2)
+            .width(Length::Fill);
+        if let Some(supporting) = item.supporting {
+            label = label.push(typography.text(
+                supporting,
+                if expressive {
+                    TypeScale::BodyMedium
+                } else {
+                    TypeScale::BodySmall
+                },
+            ));
+        }
+        row = row.push(label);
+        if let Some(shortcut) = item.shortcut {
+            row = row.push(typography.text(
+                shortcut,
+                if expressive {
+                    TypeScale::LabelSmall
+                } else {
+                    TypeScale::BodySmall
+                },
+            ));
+        }
+        if submenu {
+            row = row.push(Element::new(crate::glyph::Glyph::Next));
+        } else if expressive && selected {
+            row = row.push(Element::new(crate::glyph::Glyph::Check));
+        }
+        let row: Element<'a, Message> = row.into();
+        let trigger = Button::new(row.map(Trigger::Forward))
+            .variant(ButtonVariant::Text)
+            .radius(0.0)
+            .padding(if expressive { [8, 16] } else { [12, 12] })
+            .width(Length::Fill)
+            .palette(move |theme| {
+                let c = theme.colors;
+                if item.disabled {
+                    let foreground = if vibrant {
+                        c.on_tertiary_container
+                    } else {
+                        c.on_surface
+                    };
+                    (Color::TRANSPARENT, crate::theme::alpha(foreground, 0.38))
+                } else if selected && vibrant {
+                    (c.tertiary, c.on_tertiary)
+                } else if selected && expressive {
+                    (c.tertiary_container, c.on_tertiary_container)
+                } else if selected {
+                    (c.secondary_container, c.on_secondary_container)
+                } else {
+                    (
+                        Color::TRANSPARENT,
+                        if destructive {
+                            c.error
+                        } else if vibrant {
+                            c.on_tertiary_container
+                        } else {
+                            c.on_surface
+                        },
+                    )
+                }
+            })
+            .on_press_maybe(if item.disabled {
+                None
+            } else if submenu {
+                Some(Trigger::Toggle)
+            } else {
+                item.action.map(Trigger::Forward)
+            });
+        let trigger = if expressive {
+            trigger
+                .minimum_height(48.)
+                .collection_item(selected, ShapeScale::Medium, first, last)
+        } else {
+            trigger
+        };
+        first = false;
+        let mut menu = build(
+            trigger.into(),
+            item.children.unwrap_or_default(),
+            false,
+            typography.clone(),
+        );
+        menu.style = style;
+        menu.item = true;
+        menu.submenu = submenu;
+        menu.disabled = item.disabled;
+        menu.placement = Placement::RightStart;
+        let row = crate::staged::part(
+            Element::from(menu),
+            crate::staged::Part::MenuRow(index, count),
+        );
+        index += 1;
+        Some(row)
+    }))
+    .spacing(if expressive { 2 } else { 0 });
+    widget::container(
+        widget::scrollable(rows).width(Length::Fill).direction(
+            widget::scrollable::Direction::Vertical(
+                widget::scrollable::Scrollbar::new()
+                    .width(3)
+                    .scroller_width(3)
+                    .spacing(3),
+            ),
+        ),
+    )
+    .padding(if expressive { [4, 4] } else { [8, 0] })
+    .width(Length::Fill)
+    .style(|theme: &Theme| widget::container::Style {
+        text_color: Some(theme.colors.on_surface),
+        ..Default::default()
+    })
+    .into()
 }
 /// A single button owns the popup trigger. Mirror the retained popup state
 /// into the current view for split-button animation and toolbar focus.
@@ -450,6 +592,9 @@ pub(crate) fn rich_popup<'a, Message: Clone + 'a>(
             .on_press(Trigger::Toggle)
             .into(),
         content: content.into(),
+        pending: None,
+        style: MenuStyle::default(),
+        groups: Vec::new(),
         width: 312.0,
         max_height: 480.0,
         placement: Placement::BottomStart,
@@ -468,6 +613,22 @@ pub(crate) fn rich_popup<'a, Message: Clone + 'a>(
     }
 }
 impl<'a, Message> Menu<'a, Message> {
+    /// Choose the Expressive vertical menu or the original layout.
+    pub fn recipe(mut self, recipe: crate::Recipe) -> Self {
+        self.style.recipe = recipe;
+        self
+    }
+    /// Use tertiary colors in the Expressive vertical menu, including submenus.
+    pub fn vibrant(mut self, vibrant: bool) -> Self {
+        self.style.vibrant = vibrant;
+        self
+    }
+    /// Keep the menu open after activating a choice. Apply the message to
+    /// your selection and rebuild with each item's updated selected flag.
+    pub fn multi_select(mut self, enabled: bool) -> Self {
+        self.style.multi_select = enabled;
+        self
+    }
     pub(crate) fn surface(mut self, radius: crate::ShapeScale, elevation: u8, high: bool) -> Self {
         self.surface = (radius, elevation);
         self.surface_high = high;
@@ -494,7 +655,7 @@ impl<'a, Message> Menu<'a, Message> {
         self
     }
 }
-impl<Message: Clone> Widget<Message, Theme, Renderer> for Menu<'_, Message> {
+impl<'a, Message: Clone + 'a> Widget<Message, Theme, Renderer> for Menu<'a, Message> {
     fn tag(&self) -> tree::Tag {
         tree::Tag::of::<State>()
     }
@@ -506,7 +667,9 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Menu<'_, Message> {
     }
     fn diff(&self, tree: &mut Tree) {
         tree.children[0].diff(&self.trigger);
-        tree.children[1].diff(&self.content);
+        if self.pending.is_none() {
+            tree.children[1].diff(&self.content);
+        }
         if self.disabled {
             *tree.state.downcast_mut::<State>() = State::default();
             if !self.context {
@@ -523,6 +686,12 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Menu<'_, Message> {
         renderer: &Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
+        // Resolve the final recipe before constructing rows. Diff in place
+        // so an open menu preserves focus and scrolling on selection changes.
+        if let Some((items, typography)) = self.pending.take() {
+            self.content = rows(items, typography, self.style, &mut self.groups);
+            tree.children[1].diff(&self.content);
+        }
         self.trigger
             .as_widget_mut()
             .layout(&mut tree.children[0], renderer, limits)
@@ -827,6 +996,14 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Menu<'_, Message> {
             renderer.fill_quad(
                 renderer::Quad {
                     bounds: layout.bounds(),
+                    border: iced::Border {
+                        radius: if self.style.recipe == crate::Recipe::Expressive {
+                            theme.shapes.corners(crate::ShapeScale::Medium)
+                        } else {
+                            0.0.into()
+                        },
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 crate::theme::alpha(theme.colors.on_surface, tokens::state::HOVER),
@@ -924,6 +1101,8 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Menu<'_, Message> {
         }
         let trigger_bounds = self.anchor.bounds(layout.bounds());
         let anchor = state.context_anchor.unwrap_or(trigger_bounds) + translation;
+        use crate::anchored::Paper;
+        let expressive = self.plain_surface && self.style.recipe == crate::Recipe::Expressive;
         Some(overlay::Element::new(Box::new(Anchored {
             content: &mut self.content,
             tree: &mut tree.children[1],
@@ -937,12 +1116,29 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Menu<'_, Message> {
             max_height: self.max_height,
             gap: if self.context || self.item { 0.0 } else { 4.0 },
             menu: Some(&mut state.popup),
-            close_when: self.close_when.as_deref(),
+            close_when: if self.style.multi_select {
+                Some(&|_| false)
+            } else {
+                self.close_when.as_deref()
+            },
             labels: &self.labels,
             reveal: None,
-            surface: Some(self.surface),
+            surface: Some(if expressive {
+                (crate::ShapeScale::Large, 2)
+            } else {
+                self.surface
+            }),
             plain_surface: self.plain_surface,
-            surface_high: self.surface_high,
+            paper: if expressive {
+                Paper::Expressive {
+                    vibrant: self.style.vibrant,
+                    groups: &self.groups,
+                }
+            } else if self.surface_high {
+                Paper::High
+            } else {
+                Paper::Default
+            },
             linear_focus: self.linear_focus,
         })))
     }
@@ -1098,7 +1294,7 @@ impl<'a, Value: Clone + PartialEq + 'a, Message: Clone + 'a> From<Select<'a, Val
             supporting: None,
             leading: None,
             destructive: false,
-            separator: false,
+            separator: None,
         });
         let mut trigger = crate::text_field(&select.label, &current)
             .with_typography(select.typography.clone())

@@ -278,8 +278,9 @@ Tab and rail callbacks report the selected value, including a click on the curre
 value. The app chooses the displayed page; these components do not own a router.
 Callbacks should construct messages without side effects. Use concise labels for
 equal-width tabs, or `.scrollable(true)` for natural widths and horizontal overflow.
-Programmatic selection does not automatically scroll a tab into view. Rail header
-content scrolls with destinations; footer actions stay at the bottom.
+Programmatic selection does not automatically scroll a tab into view. Rail destinations scroll
+between the header and footer. Use `NavigationLayout::for_recipe(width, recipe)`
+and pass that recipe to your bar and rail to coordinate the breakpoints.
 
 Use `NavigationItem::selected_icon(...)` to override the artwork for a selected
 destination; otherwise the original icon is used in both states. This works in
@@ -300,6 +301,32 @@ child gestures. Also disable custom child widgets in your view for their own
 disabled appearance. Size icons, avatars and images before passing them in. Lists
 grow to fit wrapped text and compose with native scrollables; they are not virtualized.
 See navigation design and scope (`docs/NAVIGATION.md` in the source checkout).
+
+### Keep filters in sync across a menu and a list
+
+One pair of booleans can drive both presentations. Toggle the relevant flag in
+your update function and rebuild. The menu stays open until the user dismisses it.
+
+```rust
+use iced_m3::{Element, MenuItem, Recipe, Theme, segmented_list, surface};
+
+#[derive(Clone)]
+enum Message { Shared, Pinned }
+
+fn filters(theme: &Theme, shared: bool, pinned: bool) -> Element<'static, Message> {
+    let controls = theme.widgets().recipe(Recipe::Expressive);
+    iced::widget::column![
+        controls.menu("Filters", [
+            MenuItem::new("Shared", Message::Shared).selected(shared),
+            MenuItem::new("Pinned", Message::Pinned).selected(pinned),
+        ]).vibrant(true).multi_select(true),
+        surface(segmented_list([
+            controls.list_item("Shared").selected(shared).on_press(Message::Shared),
+            controls.list_item("Pinned").selected(pinned).on_press(Message::Pinned),
+        ])),
+    ].spacing(12).into()
+}
+```
 
 ## A settings dialog with fixed actions
 
@@ -443,7 +470,7 @@ tooltips. `MenuItem` supports `.leading(passive_icon)`, `.shortcut("⌘D")`,
 `.selected(...)`, `.destructive(...)` and `.disabled(...)`. Shortcut text is a
 visual hint; the app owns the actual binding. `context_menu` preserves normal
 interaction with its content and opens on right-click. `menu_button` takes
-passive trigger content. `MenuItem::submenu(label, items)` creates cascading menus. Up/Down and Home/End move focus; Right/Enter/Space open a branch, and Left/Escape return to its parent. Selecting a leaf closes the whole chain. See desktop behavior (`docs/DESKTOP.md` in the source checkout).
+passive trigger content. `MenuItem::submenu(label, items)` creates cascading menus. Up/Down and Home/End move focus; Right/Enter/Space open a branch, and Left/Escape return to its parent. By default selecting a leaf closes the whole chain. See desktop behavior (`docs/DESKTOP.md` in the source checkout).
 
 Tooltips accept `.delay(Duration)`, `.placement(Placement)` and `.disabled(bool)`.
 They disappear on press, Escape or pointer exit; pressing still reaches the

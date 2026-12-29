@@ -15,6 +15,7 @@ mod doc_media;
 mod expressive;
 mod expressive_actions;
 mod expressive_fields;
+mod expressive_navigation;
 mod expressive_sliders;
 mod fidelity;
 mod input;

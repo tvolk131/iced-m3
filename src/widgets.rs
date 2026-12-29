@@ -45,7 +45,8 @@ impl Theme {
 
 impl Widgets {
     /// Choose the layout for sliders, fields, selects, selectable chips,
-    /// extended FABs, FAB menus, split buttons and custom toolbars.
+    /// extended FABs, FAB menus, split buttons, custom toolbars, app bars,
+    /// navigation, list rows, search and vertical menus.
     /// An explicit choice on a component takes precedence.
     pub fn recipe(mut self, recipe: Recipe) -> Self {
         self.recipe = recipe;
@@ -165,6 +166,7 @@ impl Widgets {
         items: impl IntoIterator<Item = MenuItem<'a, Message>>,
     ) -> Menu<'a, Message> {
         crate::menu::menu_button_with_typography(content, items, self.typography.clone())
+            .recipe(self.recipe)
     }
 
     pub fn context_menu<'a, Message: Clone + 'a>(
@@ -173,6 +175,7 @@ impl Widgets {
         items: impl IntoIterator<Item = MenuItem<'a, Message>>,
     ) -> Menu<'a, Message> {
         crate::menu::context_menu_with_typography(content, items, self.typography.clone())
+            .recipe(self.recipe)
     }
 
     pub fn tooltip<'a, Message: 'a>(
@@ -326,7 +329,9 @@ impl Widgets {
     }
 
     pub fn list_item<'a, Message>(&self, headline: impl Into<String>) -> ListItem<'a, Message> {
-        list_item(headline).with_typography(self.typography.clone())
+        list_item(headline)
+            .recipe(self.recipe)
+            .with_typography(self.typography.clone())
     }
 
     pub fn tabs<'a, Value, Message>(
@@ -337,12 +342,25 @@ impl Widgets {
         tabs(items, selected).with_typography(self.typography.clone())
     }
 
+    /// Choose the navigation layout using this factory's recipe.
+    pub fn adaptive_navigation<'a, Message: 'a>(
+        &self,
+        view: impl Fn(crate::NavigationLayout) -> Element<'a, Message> + 'a,
+    ) -> Element<'a, Message> {
+        let recipe = self.recipe;
+        widget::responsive(move |size| {
+            view(crate::NavigationLayout::for_recipe(size.width, recipe))
+        })
+        .into()
+    }
     pub fn navigation_bar<'a, Value, Message>(
         &self,
         items: impl IntoIterator<Item = NavigationItem<'a, Value, Message>>,
         selected: Option<Value>,
     ) -> NavigationBar<'a, Value, Message> {
-        navigation_bar(items, selected).with_typography(self.typography.clone())
+        navigation_bar(items, selected)
+            .recipe(self.recipe)
+            .with_typography(self.typography.clone())
     }
 
     pub fn navigation_rail<'a, Value, Message>(
@@ -350,7 +368,9 @@ impl Widgets {
         items: impl IntoIterator<Item = NavigationItem<'a, Value, Message>>,
         selected: Option<Value>,
     ) -> NavigationRail<'a, Value, Message> {
-        navigation_rail(items, selected).with_typography(self.typography.clone())
+        navigation_rail(items, selected)
+            .recipe(self.recipe)
+            .with_typography(self.typography.clone())
     }
 
     pub fn segmented_buttons<'a, Value, Message>(
@@ -378,7 +398,9 @@ impl Widgets {
     }
 
     pub fn app_bar<'a, Message>(&self, title: impl Into<String>) -> AppBar<'a, Message> {
-        app_bar(title).with_typography(self.typography.clone())
+        app_bar(title)
+            .recipe(self.recipe)
+            .with_typography(self.typography.clone())
     }
 
     pub fn search_bar<'a, Message: 'a>(
@@ -386,7 +408,9 @@ impl Widgets {
         placeholder: impl Into<String>,
         value: &str,
     ) -> Search<'a, Message> {
-        search_bar(placeholder, value).with_typography(self.typography.clone())
+        search_bar(placeholder, value)
+            .recipe(self.recipe)
+            .with_typography(self.typography.clone())
     }
 
     pub fn select<'a, Value, Message>(

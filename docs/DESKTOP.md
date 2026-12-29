@@ -28,7 +28,8 @@ between days and rows; Home/End use the current week. Calendar traversal crosses
 month boundaries; Page Up/Down change months and Shift+Page Up/Down change
 years. Locale-specific input remains future work.
 
-`navigation_rail(...).expanded(bool)` animates between 80 and 280 logical pixels.
+`navigation_rail(...).expanded(bool)` animates from a collapsed 80px rail
+to 280px. The [Expressive recipe](NAVIGATION.md) defaults to a 96px rail.
 Labels retain their target layout while the width changes. Reversal starts at the
 current width; shared reduced motion settles immediately, with no idle frame loop.
 This is a width reveal, not a port of every Expressive navigation morph.
@@ -50,8 +51,8 @@ item. Context menus support the context-menu key and Shift+F10 on a focused regi
 
 Up/Down and Home/End navigate a panel. Left or Escape returns one level, restoring
 the parent branch's focus. Escape on the root closes it; a subsequent Escape can
-then dismiss an enclosing dialog. A leaf action closes the complete chain and
-publishes once. Parent rows remain available to pointer input, siblings close the
+then dismiss an enclosing dialog. A leaf action publishes once and closes the chain
+unless `.multi_select(true)` keeps the menu open for more choices. Parent rows remain available to pointer input, siblings close the
 previous branch, and panels flip horizontally at window edges. Outside dismissal
 requires a matching press/release. Only the active panel draws keyboard focus;
 ancestor branches retain an active background and preserve focus for restoration.

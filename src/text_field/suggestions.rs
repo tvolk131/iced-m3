@@ -199,7 +199,7 @@ impl<'a, Message: Clone + 'a> TextField<'a, Message> {
             reveal: None,
             surface: Some((crate::ShapeScale::Medium, 2)),
             plain_surface: true,
-            surface_high: false,
+            paper: crate::anchored::Paper::Default,
             linear_focus: false,
         })))
     }

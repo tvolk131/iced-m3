@@ -1,6 +1,6 @@
 # Material fidelity audit
 
-## December 28, 2026 update
+## December 29, 2026 update
 
 The [modernization checklist](MODERNIZATION.md) records sources and progress.
 The following changes supersede the September findings below.
@@ -11,6 +11,10 @@ The following changes supersede the September findings below.
 - [Expressive actions](EXPRESSIVE.md#expressive-actions) include the 80px FAB,
   matching extended sizes, accent fills, pinned FAB menu controls, five
   split-button sizes and adaptive toolbars. The older layouts remain available.
+- [Expressive navigation](NAVIGATION.md) includes flexible app bars and
+  adaptive destinations, a 96px rail, segmented lists, grouped multi-select
+  menus and [contained search](SEARCH.md#contained-search). Menu targets
+  have a 48px minimum. Cascading panels retain desktop focus feedback.
 - [App bars](https://m3.material.io/components/app-bars/overview) use fill for
   scroll separation. [List items](https://m3.material.io/components/lists/specs)
   align at the top at three rendered lines or 88px. Both use the

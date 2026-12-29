@@ -1,6 +1,7 @@
 //! Controlled search bar with an expanding, scrollable search view.
 use crate::{
-    Button, ButtonVariant, Element, Theme, TypeScale, glyph::Glyph, motion::Transition, tokens,
+    Button, ButtonVariant, Element, Recipe, Theme, TypeScale, glyph::Glyph, motion::Transition,
+    tokens,
 };
 use iced::advanced::{
     Clipboard, Layout, Overlay, Shell, Widget, layout, overlay, renderer,
@@ -18,6 +19,9 @@ use std::{cell::Cell, rc::Rc};
 /// See the [rendered examples](crate::guide::components::search_bar).
 pub struct Search<'a, Message> {
     typography: crate::Typography,
+    recipe: Option<Recipe>,
+    trailing: Vec<Element<'a, Message>>,
+    app_bar_scrolled: Option<bool>,
     placeholder: String,
     value: String,
     results: Element<'a, Message>,
@@ -37,6 +41,9 @@ pub fn search_bar<'a, Message: 'a>(
 ) -> Search<'a, Message> {
     Search {
         typography: crate::Typography::default(),
+        recipe: None,
+        trailing: Vec::new(),
+        app_bar_scrolled: None,
         placeholder: placeholder.into(),
         value: value.into(),
         results: widget::space().into(),
@@ -51,6 +58,18 @@ pub fn search_bar<'a, Message: 'a>(
     }
 }
 impl<'a, Message: 'a> Search<'a, Message> {
+    /// Contained search with a separate rounded header and expanding margins,
+    /// or the baseline divided search view.
+    pub fn recipe(mut self, recipe: Recipe) -> Self {
+        self.recipe = Some(recipe);
+        self
+    }
+    /// An independent action inside the closed search bar. Use short icon
+    /// buttons and keep room for the query. Focused search has its own controls.
+    pub fn trailing(mut self, content: impl Into<Element<'a, Message>>) -> Self {
+        self.trailing.push(content.into());
+        self
+    }
     pub(crate) fn with_typography(mut self, typography: crate::Typography) -> Self {
         self.typography = typography;
         self
@@ -96,6 +115,69 @@ impl<'a, Message: 'a> Search<'a, Message> {
         self
     }
 }
+/// A global search entry with optional actions outside the search field.
+/// Configure the controlled query, results and in-field actions on [`Search`].
+pub struct SearchAppBar<'a, Message> {
+    search: Search<'a, Message>,
+    leading: Option<Element<'a, Message>>,
+    actions: Vec<Element<'a, Message>>,
+    scrolled: bool,
+}
+
+/// Place a search field in a 64px app bar. Defaults to contained search.
+pub fn search_app_bar<Message>(search: Search<'_, Message>) -> SearchAppBar<'_, Message> {
+    SearchAppBar {
+        search,
+        leading: None,
+        actions: Vec::new(),
+        scrolled: false,
+    }
+}
+impl<'a, Message> SearchAppBar<'a, Message> {
+    pub fn leading(mut self, content: impl Into<Element<'a, Message>>) -> Self {
+        self.leading = Some(content.into());
+        self
+    }
+    pub fn action(mut self, content: impl Into<Element<'a, Message>>) -> Self {
+        self.actions.push(content.into());
+        self
+    }
+    pub fn scrolled(mut self, scrolled: bool) -> Self {
+        self.scrolled = scrolled;
+        self
+    }
+}
+impl<'a, Message: Clone + 'a> From<SearchAppBar<'a, Message>> for Element<'a, Message> {
+    fn from(mut bar: SearchAppBar<'a, Message>) -> Self {
+        let mut row = widget::Row::new().align_y(Alignment::Center).spacing(4);
+        if let Some(leading) = bar.leading {
+            row = row.push(leading);
+        }
+        bar.search.app_bar_scrolled = Some(bar.scrolled);
+        row = row.push(widget::container(bar.search).center_x(Length::Fill));
+        if !bar.actions.is_empty() {
+            row = row.push(widget::Row::with_children(bar.actions).align_y(Alignment::Center));
+        }
+        widget::container(row)
+            .width(Length::Fill)
+            .padding([0, 8])
+            .center_y(64)
+            .style(move |theme: &Theme| widget::container::Style {
+                background: Some(
+                    if bar.scrolled {
+                        theme.colors.surface_container
+                    } else {
+                        theme.colors.surface
+                    }
+                    .into(),
+                ),
+                text_color: Some(theme.colors.on_surface_variant),
+                ..Default::default()
+            })
+            .into()
+    }
+}
+
 impl<'a, Message: Clone + 'a> From<Search<'a, Message>> for Element<'a, Message> {
     fn from(search: Search<'a, Message>) -> Self {
         let input_id = widget::Id::unique();
@@ -105,39 +187,72 @@ impl<'a, Message: Clone + 'a> From<Search<'a, Message>> for Element<'a, Message>
         } else {
             search.value.clone()
         };
-        let bar = Button::new(
-            widget::row![
-                Element::new(Glyph::Search),
-                search
-                    .typography
-                    .text(label, TypeScale::BodyLarge)
-                    .width(Length::Fill)
-                    .wrapping(widget::text::Wrapping::None)
-            ]
-            .spacing(16)
-            .align_y(Alignment::Center),
-        )
-        .height(56)
-        .padding([0, 16])
-        .width(Length::Fill)
-        .shape_role(crate::ShapeScale::ExtraLarge)
-        .palette(move |t| {
-            (
-                t.colors.surface_container_high,
-                if empty {
-                    t.colors.on_surface_variant
-                } else {
-                    t.colors.on_surface
-                },
+        let app_bar = search.app_bar_scrolled;
+        let contained = search
+            .recipe
+            .map_or(app_bar.is_some(), |r| r == Recipe::Expressive);
+        let label = if contained {
+            let style = search.typography.style(TypeScale::BodyLarge);
+            Element::new(
+                crate::app_bar::title::Title::new(label, style.size, style.line_height, false)
+                    .font(style.font),
             )
-        })
-        .on_press_maybe(search.on_open);
+        } else {
+            search
+                .typography
+                .text(label, TypeScale::BodyLarge)
+                .width(Length::Fill)
+                .wrapping(widget::text::Wrapping::None)
+                .into()
+        };
+        let mut content = widget::row![Element::new(Glyph::Search), label]
+            .spacing(if contained { 12 } else { 16 })
+            .align_y(Alignment::Center);
+        let has_actions = !search.trailing.is_empty();
+        if has_actions {
+            content = content
+                .push(widget::Row::with_children(search.trailing).align_y(Alignment::Center));
+        }
+        let bar = Button::new(content)
+            .height(56)
+            .padding(
+                iced::Padding::ZERO
+                    .left(16)
+                    .right(if has_actions { 4 } else { 16 }),
+            )
+            .width(Length::Fill)
+            .shape_role(crate::ShapeScale::ExtraLarge)
+            .palette(move |t| {
+                (
+                    match app_bar {
+                        Some(true) => t.colors.surface_container_highest,
+                        Some(false) => t.colors.surface_container,
+                        None => t.colors.surface_container_high,
+                    },
+                    if empty {
+                        t.colors.on_surface_variant
+                    } else {
+                        t.colors.on_surface
+                    },
+                )
+            })
+            .on_press_maybe(search.on_open);
+        let bar = if has_actions {
+            bar.interactive_children(false)
+        } else {
+            bar
+        };
         let action = |glyph| {
             Button::new(Element::new(glyph))
                 .variant(ButtonVariant::Text)
                 .width(40)
                 .height(40)
                 .padding(8)
+                .target_size(if contained {
+                    crate::TargetSize::Touch
+                } else {
+                    crate::TargetSize::Compact
+                })
                 .palette(|t| (Color::TRANSPARENT, t.colors.on_surface))
         };
         let mut input = widget::text_input(&search.placeholder, &search.value)
@@ -169,13 +284,16 @@ impl<'a, Message: Clone + 'a> From<Search<'a, Message>> for Element<'a, Message>
             action(Glyph::Back).on_press_maybe(search.on_close.clone()),
             input
         ]
-        .spacing(8)
+        .spacing(if contained { 4 } else { 8 })
         .align_y(Alignment::Center)
         .height(56)
-        .padding([0, 8]);
+        .padding([0, if contained { 4 } else { 8 }]);
         // A stable trailing slot preserves the input's tree and width while clearing.
         header = header.push(if empty {
-            widget::space().width(40).height(40).into()
+            widget::space()
+                .width(if contained { 48 } else { 40 })
+                .height(40)
+                .into()
         } else {
             crate::staged::part(
                 action(Glyph::Close).on_press_with_maybe(
@@ -187,35 +305,58 @@ impl<'a, Message: Clone + 'a> From<Search<'a, Message>> for Element<'a, Message>
             )
         });
         let full_header = Rc::new(Cell::new(search.full_screen.unwrap_or(false)));
-        let panel = widget::column![
-            crate::staged::header(header, full_header.clone()),
-            crate::staged::part(crate::divider(), crate::staged::Part::SearchResults),
-            widget::container(
-                widget::scrollable(
-                    widget::container(crate::staged::part(
-                        search.results,
-                        crate::staged::Part::SearchResults
+        let panel = if contained {
+            let field = widget::container(header)
+                .width(Length::Fill)
+                .style(|t: &Theme| widget::container::Style {
+                    background: Some(t.colors.surface_container_highest.into()),
+                    border: Border {
+                        radius: t.shapes.corners(crate::ShapeScale::Full),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                });
+            widget::column![
+                widget::container(field)
+                    .padding([12, 12])
+                    .width(Length::Fill)
+            ]
+        } else {
+            widget::column![
+                crate::staged::header(header, full_header.clone()),
+                crate::staged::part(crate::divider(), crate::staged::Part::SearchResults),
+            ]
+        };
+        let panel = panel
+            .push(
+                widget::container(
+                    widget::scrollable(
+                        widget::container(crate::staged::part(
+                            search.results,
+                            crate::staged::Part::SearchResults,
+                        ))
+                        .width(Length::Fill)
+                        .padding([0, 8]),
+                    )
+                    .direction(widget::scrollable::Direction::Vertical(
+                        widget::scrollable::Scrollbar::new()
+                            .width(4)
+                            .scroller_width(4)
+                            .spacing(4),
                     ))
                     .width(Length::Fill)
-                    .padding([0, 8])
+                    .height(Length::Fill),
                 )
-                .direction(widget::scrollable::Direction::Vertical(
-                    widget::scrollable::Scrollbar::new()
-                        .width(4)
-                        .scroller_width(4)
-                        .spacing(4)
-                ))
+                .padding(if contained { [4, 8] } else { [16, 8] })
                 .width(Length::Fill)
-                .height(Length::Fill)
+                .height(Length::Fill),
             )
-            .padding([16, 8])
             .width(Length::Fill)
             .height(Length::Fill)
-        ]
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .into();
-        Element::new(SearchWidget {
+            .into();
+        let field = Element::new(SearchWidget {
+            contained,
+            in_app_bar: app_bar.is_some(),
             bar: bar.into(),
             panel,
             input_id,
@@ -225,10 +366,17 @@ impl<'a, Message: Clone + 'a> From<Search<'a, Message>> for Element<'a, Message>
             height: search.height,
             full_screen: search.full_screen,
             full_header,
-        })
+        });
+        if contained && app_bar.is_none() {
+            widget::container(field).padding([0, 24]).into()
+        } else {
+            field
+        }
     }
 }
 struct SearchWidget<'a, Message> {
+    contained: bool,
+    in_app_bar: bool,
     full_header: Rc<Cell<bool>>,
     bar: Element<'a, Message>,
     panel: Element<'a, Message>,
@@ -245,6 +393,7 @@ struct State {
     shadow: crate::elevation::Cache,
     progress: Transition,
     was_open: bool,
+    cancel_press: bool,
     focus_pending: bool,
     unfocus_pending: bool,
     outside_pressed: bool,
@@ -266,6 +415,7 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for SearchWidget<'_, Messa
             shadow: Default::default(),
             progress: Transition::standard(f32::from(self.open)),
             was_open: self.open,
+            cancel_press: false,
             focus_pending: self.open,
             unfocus_pending: false,
             outside_pressed: false,
@@ -281,6 +431,7 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for SearchWidget<'_, Messa
         let state = tree.state.downcast_mut::<State>();
         if state.was_open != self.open {
             state.was_open = self.open;
+            state.cancel_press |= self.open;
             state.focus_pending = self.open;
             state.unfocus_pending = !self.open;
             state.outside_pressed = false;
@@ -295,8 +446,16 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for SearchWidget<'_, Messa
         renderer: &Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
+        let cap = if self.in_app_bar && self.width == Length::Fill {
+            (limits.max().width / 2.).clamp(312., 720.)
+        } else if self.contained && self.width == Length::Fill {
+            // Reserve both 24px margins within the maximum docked width.
+            720. - 2. * 24.
+        } else {
+            720.
+        };
         let size = limits
-            .max_width(720.0)
+            .max_width(cap)
             .resolve(self.width, 56.0, Size::new(360.0, 56.0));
         self.bar.as_widget_mut().layout(
             &mut tree.children[0],
@@ -331,6 +490,20 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for SearchWidget<'_, Messa
         let state = tree.state.downcast_mut::<State>();
         if let Some(focused) = crate::activity::window_focus(event) {
             state.inactive = !focused;
+        }
+        if std::mem::take(&mut state.cancel_press) {
+            // Programmatic opening can interrupt a press in a trailing action.
+            crate::activity::update_covered(
+                &mut self.bar,
+                &mut tree.children[0],
+                &Event::Window(window::Event::Unfocused),
+                layout,
+                renderer,
+                clipboard,
+                shell,
+                viewport,
+                !state.inactive,
+            );
         }
         let now = match event {
             Event::Window(window::Event::RedrawRequested(now)) => *now,
@@ -417,15 +590,22 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for SearchWidget<'_, Messa
         &'b mut self,
         tree: &'b mut Tree,
         layout: Layout<'b>,
-        _: &Renderer,
-        _: &Rectangle,
+        renderer: &Renderer,
+        viewport: &Rectangle,
         translation: Vector,
     ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
         let state = tree.state.downcast_mut::<State>();
         if !state.present(self.open) {
-            return None;
+            return self.bar.as_widget_mut().overlay(
+                &mut tree.children[0],
+                layout,
+                renderer,
+                viewport,
+                translation,
+            );
         }
         Some(overlay::Element::new(Box::new(SearchOverlay {
+            contained: self.contained,
             panel: &mut self.panel,
             tree: &mut tree.children[1],
             state,
@@ -440,6 +620,7 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for SearchWidget<'_, Messa
     }
 }
 struct SearchOverlay<'a, 'b, Message> {
+    contained: bool,
     full_header: &'a Cell<bool>,
     panel: &'a mut Element<'b, Message>,
     tree: &'a mut Tree,
@@ -453,7 +634,13 @@ struct SearchOverlay<'a, 'b, Message> {
 }
 impl<Message: Clone> Overlay<Message, Theme, Renderer> for SearchOverlay<'_, '_, Message> {
     fn layout(&mut self, renderer: &Renderer, bounds: Size) -> layout::Node {
-        let target = view_bounds(self.anchor, bounds, self.height, self.full_screen);
+        let target = view_bounds(
+            self.anchor,
+            bounds,
+            self.height,
+            self.full_screen,
+            self.contained,
+        );
         self.full_header
             .set(self.full_screen.unwrap_or(bounds.width < 600.));
         let p = self.state.progress.value.clamp(0.0, 1.0);
@@ -612,6 +799,18 @@ impl<Message: Clone> Overlay<Message, Theme, Renderer> for SearchOverlay<'_, '_,
         } else {
             theme.shapes.radius(crate::ShapeScale::ExtraLarge)
         };
+        if self.contained && !full {
+            renderer.fill_quad(
+                renderer::Quad {
+                    bounds: layout.bounds(),
+                    ..Default::default()
+                },
+                crate::theme::alpha(
+                    theme.colors.scrim,
+                    0.32 * self.state.progress.value.clamp(0., 1.),
+                ),
+            );
+        }
         crate::elevation::draw_resizing(
             renderer,
             theme,
@@ -633,7 +832,15 @@ impl<Message: Clone> Overlay<Message, Theme, Renderer> for SearchOverlay<'_, '_,
                     },
                     ..Default::default()
                 },
-                theme.colors.surface_container_high,
+                if self.contained {
+                    if full {
+                        theme.colors.surface
+                    } else {
+                        theme.colors.surface_container
+                    }
+                } else {
+                    theme.colors.surface_container_high
+                },
             )
         });
         let Some(clip) = bounds.intersection(&layout.bounds()) else {
@@ -693,20 +900,39 @@ impl<Message: Clone> Overlay<Message, Theme, Renderer> for SearchOverlay<'_, '_,
         }
     }
 }
-fn view_bounds(anchor: Rectangle, window: Size, height: f32, full: Option<bool>) -> Rectangle {
+fn view_bounds(
+    anchor: Rectangle,
+    window: Size,
+    height: f32,
+    full: Option<bool>,
+    contained: bool,
+) -> Rectangle {
     if full.unwrap_or(window.width < 600.0) {
         return Rectangle::new(Point::ORIGIN, window);
     }
     let margin = 8.0_f32.min(window.width / 4.0).min(window.height / 4.0);
-    let width = anchor
-        .width
-        .max(360.0)
-        .min((window.width - 2.0 * margin).max(0.0));
-    let height = height.min((window.height - 2.0 * margin).max(0.0));
+    // The focused field has 12px margins *inside* its panel. Extend the
+    // panel to the edge of the original 24px margins when there is space.
+    let (width, x_margin) = if contained {
+        ((anchor.width + 48.).clamp(360., 720.), 0.)
+    } else {
+        (anchor.width.max(360.), margin)
+    };
+    let width = width.min((window.width - 2. * x_margin).max(0.));
+    let height = if contained {
+        height.max(240.).min(window.height * 2. / 3.)
+    } else {
+        height
+    }
+    .min((window.height - 2. * margin).max(0.));
     Rectangle {
-        x: anchor
-            .x
-            .clamp(margin, (window.width - margin - width).max(margin)),
+        x: (anchor.x
+            - if contained {
+                (width - anchor.width) / 2.
+            } else {
+                0.
+            })
+        .clamp(x_margin, (window.width - x_margin - width).max(x_margin)),
         y: anchor
             .y
             .clamp(margin, (window.height - margin - height).max(margin)),
