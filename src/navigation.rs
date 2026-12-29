@@ -1,6 +1,7 @@
 //! Controlled desktop navigation rail. Page content and routing belong to the app.
 use crate::{Button, ButtonVariant, Element, Theme, TypeScale, tokens};
 use iced::{Border, Color, Length, widget};
+use std::rc::Rc;
 pub struct NavigationItem<'a, Value, Message> {
     value: Value,
     label: String,
@@ -46,7 +47,7 @@ pub struct NavigationRail<'a, Value, Message> {
     typography: crate::Typography,
     items: Vec<NavigationItem<'a, Value, Message>>,
     selected: Option<Value>,
-    handler: Option<Box<dyn Fn(Value) -> Message + 'a>>,
+    handler: Option<Rc<dyn Fn(Value) -> Message + 'a>>,
     header: Option<Element<'a, Message>>,
     footer: Option<Element<'a, Message>>,
     disabled: bool,
@@ -81,7 +82,7 @@ impl<'a, Value, Message> NavigationRail<'a, Value, Message> {
         self
     }
     pub fn on_select(mut self, handler: impl Fn(Value) -> Message + 'a) -> Self {
-        self.handler = Some(Box::new(handler));
+        self.handler = Some(Rc::new(handler));
         self
     }
     pub fn header(mut self, content: impl Into<Element<'a, Message>>) -> Self {
@@ -135,7 +136,7 @@ pub struct NavigationBar<'a, Value, Message> {
     typography: crate::Typography,
     items: Vec<NavigationItem<'a, Value, Message>>,
     selected: Option<Value>,
-    handler: Option<Box<dyn Fn(Value) -> Message + 'a>>,
+    handler: Option<Rc<dyn Fn(Value) -> Message + 'a>>,
     disabled: bool,
 }
 #[cfg_attr(iced_m3_doc_media, doc = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/generated/navigation_bar-primary.md")))]
@@ -157,7 +158,7 @@ impl<'a, Value, Message> NavigationBar<'a, Value, Message> {
         self
     }
     pub fn on_select(mut self, handler: impl Fn(Value) -> Message + 'a) -> Self {
-        self.handler = Some(Box::new(handler));
+        self.handler = Some(Rc::new(handler));
         self
     }
     pub fn disabled(mut self, disabled: bool) -> Self {
@@ -165,15 +166,16 @@ impl<'a, Value, Message> NavigationBar<'a, Value, Message> {
         self
     }
 }
-fn destination<'a, Message: Clone + 'a>(
-    item: NavigationItem<'a, (), Message>,
+fn destination<'a, Value: 'a, Message: Clone + 'a>(
+    item: NavigationItem<'a, Value, Message>,
     selected: bool,
-    message: Option<Message>,
+    handler: Option<Rc<dyn Fn(Value) -> Message + 'a>>,
     layout: NavigationLayout,
     typography: &crate::Typography,
 ) -> Element<'a, Message> {
     let expanded = layout == NavigationLayout::ExpandedRail;
-    let enabled = message.is_some();
+    let handler = handler.filter(|_| !item.disabled);
+    let enabled = handler.is_some();
     let artwork = if selected {
         item.selected_icon.unwrap_or(item.icon)
     } else {
@@ -266,7 +268,7 @@ fn destination<'a, Message: Clone + 'a>(
                 },
             )
         })
-        .on_press_maybe(message);
+        .on_select(item.value, handler);
     if expanded {
         button.segment_style(selected, 28.0.into()).into()
     } else {
@@ -288,24 +290,13 @@ impl<'a, Value: PartialEq + 'a, Message: Clone + 'a> From<NavigationBar<'a, Valu
         let mut row = widget::Row::new()
             .width(Length::Fill)
             .align_y(iced::Alignment::Center);
+        let handler = bar.handler.filter(|_| !bar.disabled);
         for item in bar.items {
             let selected = Some(&item.value) == bar.selected.as_ref();
-            let message = if !bar.disabled && !item.disabled {
-                bar.handler.as_ref().map(|f| f(item.value))
-            } else {
-                None
-            };
             row = row.push(destination(
-                NavigationItem {
-                    value: (),
-                    label: item.label,
-                    icon: item.icon,
-                    selected_icon: item.selected_icon,
-                    badge: item.badge,
-                    disabled: item.disabled,
-                },
+                item,
                 selected,
-                message,
+                handler.clone(),
                 NavigationLayout::Bar,
                 &bar.typography,
             ));
@@ -348,24 +339,13 @@ impl<'a, Value: PartialEq + 'a, Message: Clone + 'a> From<NavigationRail<'a, Val
             .spacing(if rail.expanded { 4 } else { 8 })
             .align_x(iced::Alignment::Center)
             .width(Length::Fill);
+        let handler = rail.handler.filter(|_| !rail.disabled);
         for item in rail.items {
             let selected = Some(&item.value) == rail.selected.as_ref();
-            let message = if !rail.disabled && !item.disabled {
-                rail.handler.as_ref().map(|f| f(item.value))
-            } else {
-                None
-            };
             column = column.push(destination(
-                NavigationItem {
-                    value: (),
-                    label: item.label,
-                    icon: item.icon,
-                    selected_icon: item.selected_icon,
-                    badge: item.badge,
-                    disabled: item.disabled,
-                },
+                item,
                 selected,
-                message,
+                handler.clone(),
                 layout,
                 &rail.typography,
             ));

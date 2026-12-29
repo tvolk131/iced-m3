@@ -2,6 +2,7 @@
 use crate::{Button, ButtonVariant, Element, Theme, TypeScale, theme::alpha, tokens};
 use iced::advanced::{Layout, Widget, layout, renderer, widget::Tree};
 use iced::{Border, Color, Length, Rectangle, Renderer, Size, mouse, widget};
+use std::rc::Rc;
 
 /// Single-selection clicks keep one value selected; multiple selection may be empty.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -14,6 +15,24 @@ impl<Value: PartialEq> SegmentSelection<Value> {
         match self {
             Self::Single(current) => current.as_ref() == Some(value),
             Self::Multiple(values) => values.contains(value),
+        }
+    }
+
+    fn toggled(&self, value: &Value) -> Self
+    where
+        Value: Clone,
+    {
+        match self {
+            Self::Single(_) => Self::Single(Some(value.clone())),
+            Self::Multiple(values) => {
+                let mut next = values.clone();
+                if self.contains(value) {
+                    next.retain(|current| current != value);
+                } else {
+                    next.push(value.clone());
+                }
+                Self::Multiple(next)
+            }
         }
     }
 }
@@ -47,7 +66,7 @@ pub struct SegmentedButtons<'a, Value, Message> {
     typography: crate::Typography,
     items: Vec<Segment<'a, Value, Message>>,
     selection: SegmentSelection<Value>,
-    on_change: Option<Box<dyn Fn(SegmentSelection<Value>) -> Message + 'a>>,
+    on_change: Option<Rc<dyn Fn(SegmentSelection<Value>) -> Message + 'a>>,
     disabled: bool,
     width: Length,
 }
@@ -71,7 +90,7 @@ impl<'a, Value, Message> SegmentedButtons<'a, Value, Message> {
         self
     }
     pub fn on_change(mut self, handler: impl Fn(SegmentSelection<Value>) -> Message + 'a) -> Self {
-        self.on_change = Some(Box::new(handler));
+        self.on_change = Some(Rc::new(handler));
         self
     }
     pub fn disabled(mut self, disabled: bool) -> Self {
@@ -101,25 +120,17 @@ impl<'a, Value: Clone + PartialEq + 'a, Message: Clone + 'a>
             .iter()
             .map(|item| !enabled || item.disabled)
             .collect();
+        let selection = Rc::new(group.selection);
         let children = group.items.into_iter().enumerate().map(|(index, item)| {
-            let selected = group.selection.contains(&item.value);
-            let next = match &group.selection {
-                SegmentSelection::Single(_) => SegmentSelection::Single(Some(item.value.clone())),
-                SegmentSelection::Multiple(values) => {
-                    let mut values = values.clone();
-                    if selected {
-                        values.retain(|value| value != &item.value);
-                    } else {
-                        values.push(item.value.clone());
-                    }
-                    SegmentSelection::Multiple(values)
-                }
-            };
-            let message = if !disabled[index] {
-                group.on_change.as_ref().map(|handler| handler(next))
-            } else {
-                None
-            };
+            let selected = selection.contains(&item.value);
+            let make = group
+                .on_change
+                .clone()
+                .filter(|_| !disabled[index])
+                .map(|handler| {
+                    let selection = selection.clone();
+                    move || handler(selection.toggled(&item.value))
+                });
             let mark: Element<'a, Message> = if selected {
                 Element::new(Check)
             } else {
@@ -184,7 +195,7 @@ impl<'a, Value: Clone + PartialEq + 'a, Message: Clone + 'a>
                         crate::ShapeScale::None
                     },
                 ])
-                .on_press_maybe(message)
+                .on_press_with_maybe(make)
                 .into()
         });
         crate::focus::group_with_active(

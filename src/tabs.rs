@@ -8,7 +8,7 @@ use iced::{
     Background, Border, Color, Event, Length, Point, Rectangle, Renderer, Size, Vector, mouse,
     widget,
 };
-use std::cell::Cell;
+use std::{cell::Cell, rc::Rc};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TabVariant {
@@ -51,7 +51,7 @@ pub struct Tabs<'a, Value, Message> {
     typography: crate::Typography,
     items: Vec<Tab<'a, Value, Message>>,
     selected: Option<Value>,
-    on_select: Option<Box<dyn Fn(Value) -> Message + 'a>>,
+    on_select: Option<Rc<dyn Fn(Value) -> Message + 'a>>,
     variant: TabVariant,
     scrollable: bool,
     disabled: bool,
@@ -81,7 +81,7 @@ impl<'a, Value, Message> Tabs<'a, Value, Message> {
         self
     }
     pub fn on_select(mut self, handler: impl Fn(Value) -> Message + 'a) -> Self {
-        self.on_select = Some(Box::new(handler));
+        self.on_select = Some(Rc::new(handler));
         self
     }
     pub fn variant(mut self, variant: TabVariant) -> Self {
@@ -137,7 +137,7 @@ impl<'a, Value: PartialEq + 'a, Message: Clone + 'a> From<Tabs<'a, Value, Messag
             .filter(|i| !i.disabled)
             .position(|i| Some(&i.value) == tabs.selected.as_ref())
             .unwrap_or(0);
-        let enabled = !tabs.disabled && tabs.on_select.is_some();
+        let on_select = tabs.on_select.filter(|_| !tabs.disabled);
         let variant = tabs.variant;
         let children = tabs
             .items
@@ -195,11 +195,6 @@ impl<'a, Value: PartialEq + 'a, Message: Clone + 'a> From<Tabs<'a, Value, Messag
                 } else {
                     label.into()
                 };
-                let message = if enabled && !item.disabled {
-                    tabs.on_select.as_ref().map(|handler| handler(item.value))
-                } else {
-                    None
-                };
                 // Clicking the current tab is harmless and reports the same controlled value.
                 Button::new(content)
                     .variant(ButtonVariant::Text)
@@ -228,7 +223,7 @@ impl<'a, Value: PartialEq + 'a, Message: Clone + 'a> From<Tabs<'a, Value, Messag
                             },
                         )
                     })
-                    .on_press_maybe(message)
+                    .on_select(item.value, on_select.clone().filter(|_| !item.disabled))
                     .into()
             })
             .collect::<Vec<_>>();

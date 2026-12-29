@@ -10,7 +10,10 @@ use iced::advanced::{
     widget::{Operation, Tree, tree},
 };
 use iced::{Border, Color, Event, Length, Rectangle, Renderer, Size, Vector, mouse, window};
-use std::cell::{Cell, RefCell};
+use std::{
+    cell::{Cell, LazyCell, RefCell},
+    rc::Rc,
+};
 
 /// Material button treatment.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -133,6 +136,20 @@ pub enum ButtonShape {
     Square,
 }
 
+enum Press<'a, Message> {
+    Message(Message),
+    Deferred(Box<dyn Fn() -> Message + 'a>),
+}
+
+impl<Message: Clone> Press<'_, Message> {
+    fn resolve(&self) -> Message {
+        match self {
+            Self::Message(message) => message.clone(),
+            Self::Deferred(make) => make(),
+        }
+    }
+}
+
 /// A pointer and keyboard action. Omitting `on_press` makes it disabled.
 /// Child content should be non-interactive; rows of text and icons are supported.
 /// See the [rendered examples](crate::guide::components::button) for appearance variants and interaction.
@@ -147,7 +164,7 @@ pub struct Button<'a, Message> {
     pressed_roles: Option<[crate::ShapeScale; 4]>,
     grouped: bool,
     group_compression: (f32, f32),
-    on_press: Option<Message>,
+    on_press: Option<Press<'a, Message>>,
     disabled: bool,
     variant: ButtonVariant,
     width: Length,
@@ -242,12 +259,31 @@ impl<'a, Message: 'a> Button<'a, Message> {
         self
     }
     pub fn on_press(mut self, message: Message) -> Self {
-        self.on_press = Some(message);
+        self.on_press = Some(Press::Message(message));
         self
     }
     pub fn on_press_maybe(mut self, message: Option<Message>) -> Self {
-        self.on_press = message;
+        self.on_press = message.map(Press::Message);
         self
+    }
+    pub(crate) fn on_press_with_maybe(mut self, make: Option<impl Fn() -> Message + 'a>) -> Self {
+        self.on_press = make.map(|f| Press::Deferred(Box::new(f)));
+        self
+    }
+    // Tabs and navigation accept values that need not implement Clone. Consume
+    // the value on first activation and reuse its message until the next view.
+    pub(crate) fn on_select<Value: 'a>(
+        self,
+        value: Value,
+        handler: Option<Rc<dyn Fn(Value) -> Message + 'a>>,
+    ) -> Self
+    where
+        Message: Clone,
+    {
+        self.on_press_with_maybe(handler.map(|handler| {
+            let message = LazyCell::new(move || handler(value));
+            move || LazyCell::force(&message).clone()
+        }))
     }
     /// Disable interaction without discarding the handler (default: false).
     /// Builder order does not affect this override. Clearing it still requires
@@ -722,9 +758,9 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
                 state.keyboard_pressed = false;
                 state.pressed = false;
                 if state.focus.focused
-                    && let Some(message) = &self.on_press
+                    && let Some(press) = &self.on_press
                 {
-                    shell.publish(message.clone());
+                    shell.publish(press.resolve());
                 }
                 shell.capture_event();
                 shell.request_redraw();
@@ -751,7 +787,7 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
             {
                 state.pressed = false;
                 if over {
-                    shell.publish(self.on_press.as_ref().unwrap().clone());
+                    shell.publish(self.on_press.as_ref().unwrap().resolve());
                 }
                 shell.capture_event();
             }

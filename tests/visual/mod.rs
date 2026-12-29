@@ -4,6 +4,7 @@ mod beta4_contracts;
 mod completion;
 mod compositing_probe;
 mod composition_foundations;
+mod deferred_callbacks;
 mod desktop;
 mod desktop_completion;
 mod desktop_fidelity;
