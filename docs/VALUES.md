@@ -42,8 +42,9 @@ render an inert control. Invalid steps fall back to continuous input.
 `.step(amount)` snaps from the minimum; both endpoints remain reachable even when
 the range is not evenly divisible. `.ticks(true)` shows discrete stops when they
 fit at least 4px apart; very dense stops are omitted while snapping still works.
-`.labeled(true)` shows the numeric bubble while held, and `.value_label(text)`
-provides units or custom formatting. Bubble space is reserved even when hidden.
+`.labeled(true)` shows the numeric bubble on hover, focus and drag.
+`.value_label(text)` provides units or custom formatting. Bubble space follows
+the label line height and stays reserved even when hidden.
 Long labels are clipped inside the bubble instead of painting over neighbors.
 
 A left press updates immediately, dragging can continue outside the track with
@@ -54,10 +55,12 @@ a release callback; values already delivered remain application-owned. Wheel
 events remain available to surrounding scrollables. Hover/press fades use
 `motion.short`; the hover circle stays beneath press feedback.
 
-The first version is horizontal and mouse-first. Range sliders, vertical/RTL
-layout, touch input, keyboard traversal and focus rings are future work. Incoming
-values are also visually snapped when a step is configured; provide matching
-values when supplying custom bubble text.
+In a focus scope, Tab reaches the slider or each [range handle](SEARCH.md#range-slider).
+Arrow keys move one stop and Page Up/Down move ten. The last interval counts
+as a stop even when shorter than the step. With a step of 3 on `0..=10`, Left
+from 10 returns to 9. Continuous sliders move by 1% or 10% of the span. Home
+and End move to the endpoints. Incoming values also snap when a step is
+configured, so provide matching values when supplying custom bubble text.
 
 ## Segmented buttons
 

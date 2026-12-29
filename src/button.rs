@@ -259,15 +259,13 @@ impl<'a, Message: 'a> Button<'a, Message> {
     pub fn variant(mut self, variant: ButtonVariant) -> Self {
         self.variant = variant;
         if !self.custom_padding && self.size.is_none() && !self.icon {
-            self.padding = [
-                10.0,
-                if variant == ButtonVariant::Text {
-                    12.0
-                } else {
-                    24.0
-                },
-            ]
-            .into();
+            let horizontal = if variant == ButtonVariant::Text {
+                12.0
+            } else {
+                tokens::spacing::LG
+            };
+            self.padding.left = horizontal;
+            self.padding.right = horizontal;
         }
         self
     }
