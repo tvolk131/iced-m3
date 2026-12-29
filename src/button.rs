@@ -198,6 +198,7 @@ pub struct Button<'a, Message> {
     target_size: TargetSize,
     remove_target: bool,
     on_press: Option<Press<'a, Message>>,
+    on_delete: Option<Box<Message>>,
     disabled: bool,
     variant: ButtonVariant,
     width: Length,
@@ -220,6 +221,7 @@ pub struct Button<'a, Message> {
     corner_roles: Option<[crate::ShapeScale; 4]>,
     elevated: bool,
     chip: bool,
+    chip_recipe: crate::Recipe,
     expressive: Option<bool>,
     chip_assist: bool,
     elevation: Option<(u8, u8)>,
@@ -256,6 +258,7 @@ impl<'a, Message: 'a> Button<'a, Message> {
             target_size: TargetSize::Compact,
             remove_target: false,
             on_press: None,
+            on_delete: None,
             disabled: false,
             variant: ButtonVariant::Filled,
             width: Length::Shrink,
@@ -278,6 +281,7 @@ impl<'a, Message: 'a> Button<'a, Message> {
             corner_roles: None,
             elevated: false,
             chip: false,
+            chip_recipe: crate::Recipe::Baseline,
             expressive: None,
             chip_assist: false,
             elevation: None,
@@ -299,6 +303,11 @@ impl<'a, Message: 'a> Button<'a, Message> {
     }
     pub fn on_press_maybe(mut self, message: Option<Message>) -> Self {
         self.on_press = message.map(Press::Message);
+        self
+    }
+    // Expressive input chips have a second keyboard action on both targets.
+    pub(crate) fn on_delete_maybe(mut self, message: Option<Message>) -> Self {
+        self.on_delete = message.map(Box::new);
         self
     }
     pub(crate) fn on_press_with_maybe(mut self, make: Option<impl Fn() -> Message + 'a>) -> Self {
@@ -537,8 +546,14 @@ impl<'a, Message: 'a> Button<'a, Message> {
         self.elevated = true;
         self
     }
-    pub(crate) fn chip_style(mut self, selected: bool, assist: bool) -> Self {
+    pub(crate) fn chip_style(
+        mut self,
+        selected: bool,
+        assist: bool,
+        recipe: crate::Recipe,
+    ) -> Self {
         self.chip = true;
+        self.chip_recipe = recipe;
         self.chip_assist = assist;
         self.selected = selected;
         self
@@ -847,6 +862,28 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
             }
         }
         match event {
+            Event::Keyboard(iced::keyboard::Event::KeyPressed {
+                key:
+                    iced::keyboard::Key::Named(
+                        iced::keyboard::key::Named::Delete | iced::keyboard::key::Named::Backspace,
+                    ),
+                repeat,
+                modifiers,
+                ..
+            }) if state.focus.focused
+                && self.enabled()
+                && !child_captured
+                && modifiers.is_empty()
+                && self.on_delete.is_some() =>
+            {
+                if !repeat
+                    && !state.pressed
+                    && let Some(message) = &self.on_delete
+                {
+                    shell.publish(message.as_ref().clone());
+                }
+                shell.capture_event();
+            }
             Event::Keyboard(iced::keyboard::Event::KeyPressed {
                 key: iced::keyboard::Key::Named(key),
                 repeat,
@@ -1169,8 +1206,11 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
             };
             radius = (rest + (selected - rest) * amount).clamp(0.0, round).into();
         }
-        if self.pressed_roles.is_some() {
-            let amount = if shape_enabled && enabled {
+        let expressive_chip = self.chip && self.chip_recipe == crate::Recipe::Expressive;
+        if self.pressed_roles.is_some() || expressive_chip {
+            let amount = if expressive_chip && enabled {
+                state.selection.value
+            } else if shape_enabled && enabled {
                 state.selected_shape.value
             } else {
                 f32::from(self.selected)
@@ -1232,6 +1272,12 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
             color: if enabled {
                 if let Some(color) = &self.outline_color {
                     color(theme, focused)
+                } else if expressive_chip {
+                    if focused {
+                        c.on_surface_variant
+                    } else {
+                        c.outline_variant
+                    }
                 } else if self.chip && focused {
                     if self.chip_assist {
                         c.on_surface

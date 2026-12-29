@@ -123,19 +123,29 @@ pub fn chip<'a, Message: 'a>(
     label: impl widget::text::IntoFragment<'a>,
     selected: bool,
 ) -> Button<'a, Message> {
-    chip_with_typography(label, selected, &crate::Typography::default())
+    chip_with_typography(
+        label,
+        selected,
+        &crate::Typography::default(),
+        crate::Recipe::Baseline,
+    )
 }
 pub(crate) fn chip_with_typography<'a, Message: 'a>(
     label: impl widget::text::IntoFragment<'a>,
     selected: bool,
     typography: &crate::Typography,
+    recipe: crate::Recipe,
 ) -> Button<'a, Message> {
     Button::new(typography.text(label, TypeScale::Label))
         .variant(ButtonVariant::Outlined)
-        .chip_style(selected, false)
+        .chip_style(selected, false, recipe)
         .padding([6.0, 16.0])
         .height((typography.style(TypeScale::Label).line_height + 12.0).max(tokens::size::CHIP))
-        .shape_role(crate::ShapeScale::Small)
+        .shape_role(if recipe == crate::Recipe::Expressive {
+            crate::ShapeScale::Medium
+        } else {
+            crate::ShapeScale::Small
+        })
 }
 
 /// A compact standalone count/status badge. Use in a row or an iced stack.

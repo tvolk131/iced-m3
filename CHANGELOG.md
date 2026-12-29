@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Add opt-in Expressive fields, selects and selectable chips. Expressive
+  fields keep their label inside the outline. Populated editable fields
+  offer a clear action unless a trailing slot or error takes its place.
+- Add selectable read-only values, editable suggestions and Unicode character
+  counters. Use `text_area` with iced's `text_editor::Content` for growing
+  or fixed-height multiline editing. Select triggers now handle touch.
+- Add independent filter chip menu actions with `.on_dropdown(...)`.
+  Delete and Backspace remove focused Expressive input chips with an
+  `.on_remove(...)` handler.
 - Add opt-in Expressive single and range sliders with five sizes, vertical
   tracks, and one active value indicator. Single sliders also support centered
   fill and inset icons. Set `Recipe::Expressive` on the builder or widget

@@ -139,6 +139,9 @@ impl PointerIntent {
 
 #[derive(Default)]
 pub(crate) struct PopupState {
+    // An editable field keeps native focus while its suggestions are open.
+    pub editable: bool,
+    pub accepted: bool,
     inactive: bool,
     shadow: crate::elevation::Cache,
     pub open: bool,
@@ -314,6 +317,54 @@ impl<Message: Clone> Overlay<Message, Theme, Renderer> for Anchored<'_, '_, Mess
                 crate::focus::select(self.content, self.tree, panel, renderer, index);
             }
             shell.request_redraw();
+        }
+        if state.editable {
+            use keyboard::key::Named;
+            // Keep typing, composition, caret movement and shortcuts in the
+            // editor. Only the two navigation keys and a highlighted choice
+            // belong to the popup. Tab dismisses and continues traversal.
+            match event {
+                Event::Keyboard(keyboard::Event::KeyPressed {
+                    key: keyboard::Key::Named(key),
+                    ..
+                }) => match key {
+                    Named::ArrowUp | Named::ArrowDown => {
+                        crate::focus::cycle(
+                            self.content,
+                            self.tree,
+                            panel,
+                            renderer,
+                            *key == Named::ArrowUp,
+                        );
+                        shell.capture_event();
+                        shell.request_redraw();
+                        return;
+                    }
+                    Named::Tab => {
+                        state.close(shell);
+                        return;
+                    }
+                    Named::Escape => {}
+                    Named::Enter
+                        if crate::focus::has_focus(self.content, self.tree, panel, renderer) => {}
+                    _ => return,
+                },
+                Event::Keyboard(keyboard::Event::KeyReleased {
+                    key: keyboard::Key::Named(Named::Enter),
+                    ..
+                }) if crate::focus::has_focus(self.content, self.tree, panel, renderer) => {}
+                Event::Keyboard(_) | Event::InputMethod(_) => return,
+                Event::Mouse(
+                    mouse::Event::ButtonPressed(_) | mouse::Event::WheelScrolled { .. },
+                )
+                | Event::Touch(iced::touch::Event::FingerPressed { .. })
+                    if !cursor.is_over(panel.bounds()) =>
+                {
+                    state.close(shell);
+                    return;
+                }
+                _ => {}
+            }
         }
         // A cascade shares dismissal but allows interaction with ancestor panels.
         if matches!(event, Event::Mouse(_))
@@ -518,13 +569,18 @@ impl<Message: Clone> Overlay<Message, Theme, Renderer> for Anchored<'_, '_, Mess
             .iter()
             .any(|m| self.close_when.is_none_or(|f| f(m)))
         {
+            state.accepted = state.editable;
             state.dismiss_tree(shell);
         }
         for message in messages {
             shell.publish(message);
         }
         crate::focus::reveal(self.content, self.tree, panel, renderer);
-        if !matches!(event, Event::Window(_)) {
+        if !matches!(event, Event::Window(_))
+            && (!state.editable
+                || cursor.is_over(panel.bounds())
+                || matches!(event, Event::Keyboard(_)))
+        {
             shell.capture_event();
         }
     }
@@ -711,7 +767,10 @@ impl<Message: Clone> Overlay<Message, Theme, Renderer> for Anchored<'_, '_, Mess
         renderer: &Renderer,
     ) -> mouse::Interaction {
         if self.menu.is_none()
-            || (self.menu.as_ref().is_some_and(|s| !s.ancestors.is_empty())
+            || (self
+                .menu
+                .as_ref()
+                .is_some_and(|s| s.editable || !s.ancestors.is_empty())
                 && !cursor.is_over(layout.child(0).bounds()))
         {
             return mouse::Interaction::None;

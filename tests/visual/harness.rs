@@ -85,13 +85,20 @@ impl<'a, Message> Harness<'a, Message> {
         self.theme = theme;
     }
     pub fn event(&mut self, event: Event) -> window::RedrawRequest {
+        self.event_with_clipboard(event, &mut iced::advanced::clipboard::Null)
+    }
+    pub fn event_with_clipboard(
+        &mut self,
+        event: Event,
+        clipboard: &mut dyn iced::advanced::Clipboard,
+    ) -> window::RedrawRequest {
         let now = self.origin + Duration::from_millis(self.elapsed);
         let (state, _) = with_time(now, || {
             self.ui.as_mut().unwrap().update(
                 &[event],
                 self.cursor,
                 &mut self.renderer,
-                &mut iced::advanced::clipboard::Null,
+                clipboard,
                 &mut self.messages,
             )
         });

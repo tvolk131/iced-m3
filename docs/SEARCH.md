@@ -50,25 +50,47 @@ or future accessibility work.
 | `filter_chip(label, selected)` | A controlled filter, with a selected checkmark |
 | `input_chip(label)` | An input token with optional activation, selection and removal |
 
-All use 32px containers, 8px corners, Label Large typography, an outline-variant
-border and the shared button state layers. Selected filter/input chips transition
-to the secondary container and lose their outline over `motion.medium` (200ms).
-Disabled chips suppress actions, cancel pending gestures and use disabled colors.
-The compatibility `chip(label, selected)` helper is unchanged.
+All four families use 32px containers at the default text scale, Label Large
+typography and shared button state layers. Baseline chips use 8px corners.
+Filter chips reserve an 18px check slot even when no icon is present, keeping
+neighboring chips stationary. The free `chip(label, selected)` helper keeps its
+original layout.
 
-`.leading(content)` accepts a passive 18px icon. Filter chips reserve an 18px
-check slot, even without a leading icon, to keep neighboring chips stationary
-when selection changes. This is a deliberate layout choice. `.on_press(message)`
-activates the body. `.on_remove(message)` gives input chips an independent 32px
-remove target; it never activates the body. Removal-only chips work without
-`.on_press`. The application removes the token on that message. Use `.disabled`
-to disable the whole chip, and keyed parent widgets when dynamically reordering
-interactive children. Wrap chip rows with iced's `.wrap()`.
+### Expressive chips
 
-These are baseline outlined chips. Elevated assist/suggestion treatments, avatar
-slots, dropdown indicators, touch-target expansion and animated insertion/removal
-are outside this milestone. Buttons/chips retain the existing shape-matched tonal
-press effect rather than a pointer-origin radial ripple.
+Use `.recipe(Recipe::Expressive)` on `filter_chip` or `input_chip`, or on
+`theme.widgets()`. The unselected shape has 12px corners by default. Selection
+rounds the container fully, fills it with the secondary container color and
+removes the outline. A people chip uses `.avatar(content)` with 24px artwork
+and stays fully rounded. Use `.leading(content)` for a passive 18px icon.
+
+Expressive chips use 4px gaps. A plain filter adds a checkmark on selection
+and can change width. Supply a leading icon to exchange it for the check
+in place. The icon inset follows the 8px dimension in the
+[filter chip measurement diagrams](https://m3.material.io/components/chips/specs).
+The comparison table on that page lists 4px. The gallery shows both a
+text-only filter and a person chip.
+
+Assist and suggestion chips retain their baseline layouts. For the
+[recommended alternative](https://m3.material.io/components/chips/guidelines),
+use a button with `.size(ButtonSize::ExtraSmall).shape(ButtonShape::Square)`.
+The gallery uses outlined and elevated variants.
+
+### Independent actions
+
+- `.on_press(message)` activates the body. Selection stays in your model.
+- `.on_remove(message)` gives an input chip a separate close button. On
+  Expressive chips, Delete or Backspace also removes a focused token.
+- `.on_dropdown(message)` adds a separate filter menu button. Open your
+  menu in response to the message. Use `.dropdown(true)` for a passive arrow
+  when the whole chip opens a menu.
+
+Either secondary action works on its own. Each action has its own Tab stop
+and responds to Enter or Space. Use `.disabled(true)` to disable both.
+For touch, choose `.target_size(TargetSize::Touch)` and allow 96px or more
+to fit two 48px targets. Compact desktop targets remain the default.
+Wrap rows with iced's `.wrap()` and use keyed parents when reordering tokens.
+Group arrow navigation and animated insertion or removal remain up to the app.
 
 ## Range slider
 
@@ -125,5 +147,4 @@ separate behavioral tests exercise autofocus and editing without pixel baselines
 - [Official Material slider documentation](https://github.com/material-components/material-components-android/blob/master/docs/components/Slider.md)
 
 These document the search bar/view split, four chip families, and two-thumb range
-selection. The library follows the established baseline visual system and does
-not claim complete platform or Expressive parity.
+selection. The linked Material 3 specs above describe the newer chip layouts.

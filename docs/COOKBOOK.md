@@ -5,6 +5,7 @@ Every Rust example on this page is compiled by `cargo test --doc`; the page is
 also included under `guide::cookbook` in the generated API documentation.
 
 - [Value controls and progress](#value-controls-and-progress)
+- [Editing a form](#editing-a-form)
 - [Sheets and primary actions](#sheets-and-primary-actions)
 - [Navigation and lists](#navigation-and-list-composition)
 - [Dialogs](#a-dialog-with-actions)
@@ -99,6 +100,53 @@ fn mixer(theme: &Theme, balance: f32, band: (f32, f32)) -> Element<'static, Mess
     ].spacing(16))
 }
 ```
+
+## Editing a form
+
+Keep the single-line value and multiline editor in the application. Pass every
+editor action to `perform`, including cursor, selection and scroll changes.
+The counter gives feedback without truncating the text. Enforce any hard
+limits in your own validation.
+
+```rust
+use iced::widget::{column, text_editor};
+use iced_m3::{Element, Recipe, Theme, focus};
+
+#[derive(Default)]
+struct Form {
+    city: String,
+    notes: text_editor::Content,
+}
+
+#[derive(Clone)]
+enum Message { City(String), Edit(text_editor::Action) }
+
+impl Form {
+    fn update(&mut self, message: Message) {
+        match message {
+            Message::City(city) => self.city = city,
+            Message::Edit(action) => self.notes.perform(action),
+        }
+    }
+
+    fn view(&self, theme: &Theme) -> Element<'_, Message> {
+        let fields = theme.widgets().recipe(Recipe::Expressive);
+        focus::scope(column![
+            fields.text_field("Project ID", "M3-2048").read_only(true),
+            fields.text_field("Location", &self.city)
+                .suggestions(["Seattle", "Portland", "Boston"])
+                .character_counter(24).on_input(Message::City),
+            fields.text_area("Notes", &self.notes).lines(2..=5)
+                .character_counter(120).on_action(Message::Edit),
+        ].spacing(20))
+    }
+}
+```
+
+Arrow keys move through suggestions. Enter accepts a highlighted choice.
+Escape closes the popup, and Tab continues through the form. Use `select`
+when only listed options are valid. For a fixed-height editor, use a range
+such as `.lines(4..=4)`.
 
 ## Sheets and primary actions
 

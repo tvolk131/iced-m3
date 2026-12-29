@@ -7,7 +7,7 @@ Run `cargo xtask doc-media build` for the illustrated reference; see
 | Component | Public API | Behavior |
 | --- | --- | --- |
 | Buttons | `button(label)`, `Button::new(content)` | Filled, elevated, outlined, text, tonal; disabled, hover and pressed states; animated tonal release |
-| Text fields | `text_field(label, value)` | Outlined/filled fields, floating label; supporting/error text; secure entry; native selection, clipboard, editing, focus, submit and IME forwarding |
+| Text fields | `text_field(label, value)`, `text_area(label, &content)` | [Baseline and Expressive fields](FIELDS.md) with native editing, read-only selection, secure entry, suggestions, growing or fixed-height notes and soft character limits |
 | Dialogs | `dialog(content)`, `dialog::modal(background, dialog, open)`, `dialog::stack`, `full_screen_dialog` | Initial focus on the first enabled control, retained entrance/exit, nested focus restoration, scrim, Escape/outside dismissal and scrollable long content; `.actions(...)` pins a footer and `.max_height(...)` caps the panel |
 | Typography | `typography(text, TypeScale)` | All 15 baseline M3 roles; bundled Roboto Regular/Medium; returns an iced `Text` |
 | Surfaces/cards | `surface(content)`, `card(content)` | Filled, outlined, elevated; arbitrary children, width and padding; interactive cards support disabled/dragged states |
@@ -15,10 +15,10 @@ Run `cargo xtask doc-media build` for the illustrated reference; see
 | Icon buttons | `icon_button(content)` | Circular 40px action; standard, outlined, filled and tonal colors; controlled toggle selection |
 | Checkboxes | `checkbox(checked).label(...)` | Circular hover/press feedback; animated check/mixed marks; error and disabled states; 48px target |
 | Switches | `switch(checked).label(...)` | 52×32 track; 40px hover halo around the thumb, pressed thumb growth and finite selection motion |
-| Chips | `assist_chip`, `suggestion_chip`, `filter_chip`, `input_chip` | Four baseline families; leading icons, animated selection, independent input removal; legacy `chip` helper retained |
+| Chips | `assist_chip`, `suggestion_chip`, `filter_chip`, `input_chip` | Four [baseline families](SEARCH.md#chips) and Expressive filter, input and people chips with independent menu and removal actions |
 | Search | `search_bar(placeholder, query)` | Controlled query/results/open state; expanding docked or full-window view, autofocus, clear/back/submit, scrolling and outside/Escape dismissal |
 | Radio buttons/groups | `radio(label, value, selected)`, `radio_group(options, selected)` | Controlled single selection; animated dot and circular hover/press feedback; disabled options |
-| Menus/selects | `menu(label, items)`, `menu_button(content, items)`, `context_menu(content, items)`, `select(label, options, selected)` | Anchored, scrollable popups; disabled/selected items, separators and shortcut hints; Escape/outside dismissal |
+| Menus/selects | `menu(label, items)`, `menu_button(content, items)`, `context_menu(content, items)`, `select(label, options, selected)` | Baseline and Expressive select fields, anchored scrollable popups, disabled and selected items, separators, shortcut hints and Escape or outside dismissal |
 | Tooltips | `tooltip(content, hint)` | Plain text hint after 500ms; fits/flips within the window; does not intercept input |
 | Snackbars | `snackbar(text)`, `snackbar::host(background, notice)` | Actions persist by default. With `on_dismiss`, actionable notices have a close button and plain notices time out after four seconds. See [timing options](COOKBOOK.md#snackbar-feedback) |
 | Badges | `badge(count)`, `badge_dot()`, `badged(content, count)` | Count pill including `99+`; pass `None` to `badged` for a positioned dot |
