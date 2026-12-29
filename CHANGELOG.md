@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Add opt-in Expressive single and range sliders with five sizes, vertical
+  tracks, and one active value indicator. Single sliders also support centered
+  fill and inset icons. Set `Recipe::Expressive` on the builder or widget
+  factory. The baseline layout and theme motion defaults stay unchanged.
+- Sliders handle touch and Space with arrow keys. Dragging overlapping handles
+  apart leaves keyboard focus on the moved handle. Snapping includes the nearest
+  endpoint of a short last interval. Adjusting a wide range preserves the other
+  value's precision. Unlabeled sliders skip text construction and layout.
 - Add opt-in `TargetSize::Pointer` (44px) and `TargetSize::Touch` (48px)
   for buttons, icon buttons, chips and FABs. Compact layouts remain the default.
   Removable chips cancel a pending press if the primary action disappears.

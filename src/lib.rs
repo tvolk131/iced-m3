@@ -110,7 +110,7 @@ pub mod variants;
 mod visual_tests;
 mod widget_delegate;
 pub mod widgets;
-pub use widgets::Widgets;
+pub use widgets::{Recipe, Widgets};
 
 pub use app_bar::{AppBar, AppBarVariant, app_bar};
 pub use fab::{Fab, FabColor, FabSize, extended_fab, fab};
@@ -124,7 +124,7 @@ pub use range_slider::{RangeSlider, range_slider};
 pub use search::{Search, search_bar};
 pub use segmented::{Segment, SegmentSelection, SegmentedButtons, segmented_buttons};
 pub use sheet::{Sheet, bottom_sheet, side_sheet};
-pub use slider::{Slider, slider};
+pub use slider::{Slider, SliderSize, slider};
 pub use tabs::{Tab, TabVariant, Tabs, tabs};
 
 pub use menu::{

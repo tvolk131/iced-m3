@@ -103,6 +103,7 @@ impl Typography {
         crate::Widgets {
             typography: self.clone(),
             target_size: crate::TargetSize::Compact,
+            recipe: crate::Recipe::Baseline,
         }
     }
     /// Resolve invalid numeric overrides to the unchanged baseline recipe.

@@ -42,6 +42,15 @@ Ordinary `Theme::light()` and `Theme::dark()` keep the existing duration-based
 motion profile. Opt in with `.expressive()` or `.motion_scheme(...)`. Existing
 `.expressive(true)` action compositions now use spring shape feedback.
 
+## Slider layouts
+
+Use `theme.widgets().recipe(Recipe::Expressive)` for the new slider default
+within a view or set `.recipe(...)` on one slider. This choice is independent
+of the spring scheme. A standard slider can use centered fill or an inset icon.
+Both single and range sliders support five sizes, vertical tracks and one
+active value indicator. The gallery's **Slider layouts** switch compares the
+two layouts. See [sizes, input and layout](https://github.com/tvolk131/iced-m3/blob/master/docs/VALUES.md#expressive-sliders).
+
 ## Action recipes
 
 `button(label).size(...)` coordinates the container, padding, label typography,
@@ -165,8 +174,8 @@ spring comparisons.
 Theme-owned typography/shape schemes are available through the
 [theming guide](THEMING.md); Expressive opt-in preserves their overrides.
 Remaining Expressive work includes complete FAB
-and split-button size families, richer toolbar/FAB-menu behavior, current slider
-and navigation variants, and a broader component-by-component fidelity audit.
+and split-button size families, richer toolbar/FAB-menu behavior, current
+navigation variants, and a broader component-by-component fidelity audit.
 The existing general accessibility, locale and renderer boundaries still apply.
 
 ## Reference profile

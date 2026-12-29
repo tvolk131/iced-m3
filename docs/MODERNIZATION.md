@@ -15,12 +15,17 @@ request and CI before the next step starts.
   actions, and make the bottom-sheet handle a 48-unit focusable control with
   click and keyboard snap cycling. Include a detached desktop sheet option.
   See [target sizing](THEMING.md#interaction-targets) and [sheets](SHEETS.md).
-- [ ] **3. Sliders.** Share single and range geometry, handle feedback, track
+- [x] **3. Sliders.** Share single and range geometry, handle feedback, track
   gaps, stops, sizes, value labels, vertical orientation and centered values.
-  Demonstrate explicit baseline and Expressive layout choices.
+  Demonstrate explicit [baseline and Expressive layouts](VALUES.md#expressive-sliders).
 
-Checkpoint after step 3 — review builder precedence, focus, pointer geometry,
-motion interruption, scaled text and the public recipe API.
+**Step 3 checkpoint.** Keep the existing public slider types and constructors.
+An explicit widget recipe wins in either builder order. Factory defaults apply
+at construction, independently of theme motion and target size. Tests cover
+both axes, clipped and scrolled targets, focus after separating handles,
+interrupted and reduced motion, and double-size labels. The gallery switch
+keeps the app's values across layout changes. Touch tests use simulated events.
+Native accessibility and automatic RTL layout remain [open](LIMITATIONS.md).
 
 ## Component families
 
