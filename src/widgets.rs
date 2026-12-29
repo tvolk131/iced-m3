@@ -20,6 +20,7 @@ use std::ops::RangeInclusive;
 #[derive(Debug, Clone, Default)]
 pub struct Widgets {
     pub(crate) typography: Typography,
+    pub(crate) target_size: crate::TargetSize,
 }
 
 impl Theme {
@@ -27,13 +28,25 @@ impl Theme {
     /// iced 0.14 only supplies its application theme during drawing, too late
     /// to change native text layout. This factory resolves metrics up front.
     pub fn widgets(&self) -> Widgets {
-        Widgets {
-            typography: self.typography.clone(),
-        }
+        self.typography.widgets()
     }
 }
 
 impl Widgets {
+    /// Reserve interaction space on buttons, icon buttons, chips and FABs
+    /// constructed by this factory. Individual builders can override it.
+    pub fn target_size(mut self, size: crate::TargetSize) -> Self {
+        self.target_size = size;
+        self
+    }
+
+    pub fn icon_button<'a, Message: 'a>(
+        &self,
+        icon: impl Into<Element<'a, Message>>,
+    ) -> Button<'a, Message> {
+        crate::icon_button(icon).target_size(self.target_size)
+    }
+
     pub fn full_screen_dialog<'a, Message>(
         &self,
         title: impl Into<String>,
@@ -48,6 +61,7 @@ impl Widgets {
         selected: bool,
     ) -> Button<'a, Message> {
         crate::components::chip_with_typography(label, selected, &self.typography)
+            .target_size(self.target_size)
     }
 
     pub fn badged<'a, Message: 'a>(
@@ -166,7 +180,9 @@ impl Widgets {
         &self,
         label: impl widget::text::IntoFragment<'a>,
     ) -> Button<'a, Message> {
-        button(label).with_typography(self.typography.clone())
+        button(label)
+            .with_typography(self.typography.clone())
+            .target_size(self.target_size)
     }
 
     pub fn checkbox<'a, Message>(&self, checked: bool) -> Checkbox<'a, Message> {
@@ -203,11 +219,15 @@ impl Widgets {
     }
 
     pub fn assist_chip<'a, Message>(&self, label: impl Into<String>) -> Chip<'a, Message> {
-        assist_chip(label).with_typography(self.typography.clone())
+        assist_chip(label)
+            .with_typography(self.typography.clone())
+            .target_size(self.target_size)
     }
 
     pub fn suggestion_chip<'a, Message>(&self, label: impl Into<String>) -> Chip<'a, Message> {
-        suggestion_chip(label).with_typography(self.typography.clone())
+        suggestion_chip(label)
+            .with_typography(self.typography.clone())
+            .target_size(self.target_size)
     }
 
     pub fn filter_chip<'a, Message>(
@@ -215,15 +235,21 @@ impl Widgets {
         label: impl Into<String>,
         selected: bool,
     ) -> Chip<'a, Message> {
-        filter_chip(label, selected).with_typography(self.typography.clone())
+        filter_chip(label, selected)
+            .with_typography(self.typography.clone())
+            .target_size(self.target_size)
     }
 
     pub fn input_chip<'a, Message>(&self, label: impl Into<String>) -> Chip<'a, Message> {
-        input_chip(label).with_typography(self.typography.clone())
+        input_chip(label)
+            .with_typography(self.typography.clone())
+            .target_size(self.target_size)
     }
 
     pub fn fab<'a, Message: 'a>(&self, icon: impl Into<Element<'a, Message>>) -> Fab<'a, Message> {
-        fab(icon).with_typography(self.typography.clone())
+        fab(icon)
+            .with_typography(self.typography.clone())
+            .target_size(self.target_size)
     }
 
     pub fn extended_fab<'a, Message: 'a>(
@@ -231,7 +257,9 @@ impl Widgets {
         icon: impl Into<Element<'a, Message>>,
         label: impl widget::text::IntoFragment<'a>,
     ) -> Fab<'a, Message> {
-        extended_fab(icon, label).with_typography(self.typography.clone())
+        extended_fab(icon, label)
+            .with_typography(self.typography.clone())
+            .target_size(self.target_size)
     }
 
     pub fn list_item<'a, Message>(&self, headline: impl Into<String>) -> ListItem<'a, Message> {

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Add opt-in `TargetSize::Pointer` (44px) and `TargetSize::Touch` (48px)
+  for buttons, icon buttons, chips and FABs. Compact layouts remain the default.
+  Removable chips cancel a pending press if the primary action disappears.
+- Resize bottom sheets by dragging, tapping or pressing Enter or Space on the
+  handle. Resizable modal sheets focus the handle when opened. Use
+  `.detached(true)` for an inset desktop layout.
 - Connected groups now change shape in place. Use `.expanded_ratio(0.15)`
   to restore press expansion. Standard spacing follows button size, and
   `.width(Length::Shrink)` fits a group to individual button widths.

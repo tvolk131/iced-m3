@@ -134,7 +134,9 @@ pub use radio::{Radio, RadioGroup, RadioOption, radio, radio_group};
 pub use snackbar::{Snackbar, snackbar};
 pub use tooltip::{Tooltip, tooltip};
 
-pub use button::{Button, ButtonShape, ButtonSize, ButtonVariant, IconButtonWidth, button};
+pub use button::{
+    Button, ButtonShape, ButtonSize, ButtonVariant, IconButtonWidth, TargetSize, button,
+};
 pub use checkbox::{Checkbox, checkbox};
 pub use chip::{Chip, ChipVariant, assist_chip, filter_chip, input_chip, suggestion_chip};
 pub use components::{

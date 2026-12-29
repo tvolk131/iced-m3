@@ -569,6 +569,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Scope<'_, Message> {
             if matches!(
                 e,
                 Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+                    | Event::Touch(iced::touch::Event::FingerPressed { .. })
             ) {
                 clear(&mut self.content, &mut t.children[0], l, r);
             }

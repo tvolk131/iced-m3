@@ -16,6 +16,7 @@ pub enum ChipVariant {
 /// See the [rendered examples](crate::guide::components::filter_chip).
 pub struct Chip<'a, Message> {
     typography: crate::Typography,
+    target_size: crate::TargetSize,
     label: String,
     variant: ChipVariant,
     selected: bool,
@@ -45,6 +46,11 @@ pub fn input_chip<'a, Message>(label: impl Into<String>) -> Chip<'a, Message> {
     Chip::new(label, ChipVariant::Input, false)
 }
 impl<'a, Message> Chip<'a, Message> {
+    /// Reserve a minimum interaction area around the visible control.
+    pub fn target_size(mut self, size: crate::TargetSize) -> Self {
+        self.target_size = size;
+        self
+    }
     pub(crate) fn with_typography(mut self, typography: crate::Typography) -> Self {
         self.typography = typography;
         self
@@ -52,6 +58,7 @@ impl<'a, Message> Chip<'a, Message> {
     fn new(label: impl Into<String>, variant: ChipVariant, selected: bool) -> Self {
         Self {
             typography: crate::Typography::default(),
+            target_size: crate::TargetSize::Compact,
             label: label.into(),
             variant,
             selected,
@@ -158,36 +165,78 @@ impl<'a, Message: Clone + 'a> From<Chip<'a, Message>> for Element<'a, Message> {
             None
         };
         let removable = remove.is_some();
-        if removable {
-            content = content.push(
-                Button::new(Element::new(Glyph::Close))
-                    .variant(ButtonVariant::Text)
-                    .palette(move |theme| {
-                        (
-                            iced::Color::TRANSPARENT,
-                            if selected {
-                                theme.colors.on_secondary_container
-                            } else {
-                                theme.colors.on_surface_variant
-                            },
-                        )
-                    })
-                    .height(32)
-                    .width(32)
-                    .padding(7)
-                    .shape_role(crate::ShapeScale::Small)
-                    .on_press_maybe(remove)
-                    .disabled(chip.disabled),
-            );
-        }
-        Button::new(content)
+        let expanded_remove = removable && chip.target_size != crate::TargetSize::Compact;
+        let height = (chip.typography.style(TypeScale::LabelLarge).line_height + 12.0).max(32.0);
+        let leading = if chip.avatar && variant == ChipVariant::Input {
+            4.0
+        } else if has_leading {
+            8.0
+        } else {
+            16.0
+        };
+        let body: Element<'a, Message> = if removable {
+            let close = Button::new(Element::new(Glyph::Close))
+                .variant(ButtonVariant::Text)
+                .palette(move |theme| {
+                    (
+                        iced::Color::TRANSPARENT,
+                        if selected {
+                            theme.colors.on_secondary_container
+                        } else {
+                            theme.colors.on_surface_variant
+                        },
+                    )
+                })
+                .height(if expanded_remove { height } else { 32. })
+                .width(32)
+                .padding(7)
+                .shape_role(crate::ShapeScale::Small)
+                .on_press_maybe(remove)
+                .disabled(chip.disabled)
+                .target_size(chip.target_size);
+            if expanded_remove {
+                // Reserve the trailing slot before measuring long labels. The
+                // stack pins the close button to the same edge at every width.
+                // Share the available width evenly if two targets cannot fit.
+                let width = if chip.width == Length::Shrink {
+                    Length::Shrink
+                } else {
+                    Length::Fill
+                };
+                widget::stack![
+                    widget::container(widget::container(content).clip(true))
+                        .width(width)
+                        .center_y(Length::Fill)
+                        .padding(
+                            iced::Padding::ZERO
+                                .left(leading)
+                                .right(chip.target_size.minimum() + 8.0)
+                        ),
+                    widget::row![
+                        widget::space().width(Length::Fill),
+                        widget::container(close)
+                            .align_right(Length::Fill)
+                            .center_y(Length::Fill)
+                    ],
+                ]
+                .width(width)
+                .into()
+            } else {
+                content.push(close).into()
+            }
+        } else {
+            content.into()
+        };
+        Button::new(body)
+            .target_size(chip.target_size)
+            .remove_target(expanded_remove)
             .variant(if chip.elevated {
                 ButtonVariant::Elevated
             } else {
                 ButtonVariant::Outlined
             })
             .chip_style(selected, chip.variant == ChipVariant::Assist)
-            .height((chip.typography.style(TypeScale::LabelLarge).line_height + 12.0).max(32.0))
+            .height(height)
             .shape_role(if chip.avatar && variant == ChipVariant::Input {
                 crate::ShapeScale::Large
             } else {
@@ -197,13 +246,7 @@ impl<'a, Message: Clone + 'a> From<Chip<'a, Message>> for Element<'a, Message> {
             .padding(iced::Padding {
                 top: 0.0,
                 bottom: 0.0,
-                left: if chip.avatar && variant == ChipVariant::Input {
-                    4.0
-                } else if has_leading {
-                    8.0
-                } else {
-                    16.0
-                },
+                left: if expanded_remove { 0.0 } else { leading },
                 right: if removable {
                     0.0
                 } else if chip.dropdown {

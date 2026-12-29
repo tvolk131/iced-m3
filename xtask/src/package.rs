@@ -84,6 +84,10 @@ pub fn extract(archive: &Path, destination: &Path) -> Result<Contents> {
     }
     ensure!(stems.len() == 1, "Unexpected archive roots");
     let mut tar = tar::Archive::new(GzDecoder::new(fs::File::open(archive)?));
+    // Same-version archives reuse the extraction path and Cargo target dir.
+    // Cargo's normalized archive timestamps predate every cached build, so
+    // preserving them could run new doctests against the previous library.
+    tar.set_preserve_mtime(false);
     tar.unpack(destination)?;
     Ok(Contents {
         stem: stems.into_iter().next().unwrap(),

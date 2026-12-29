@@ -26,6 +26,7 @@ mod pickers;
 mod polish;
 mod surface_composition;
 mod switch_motion;
+mod targets;
 mod theming;
 use crate::{Element, Theme, TypeScale, snackbar, typography};
 use iced::{Length, Size, widget};
