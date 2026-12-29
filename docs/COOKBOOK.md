@@ -62,9 +62,9 @@ fn controls(format: u8, quality: f32, progress: Option<f32>) -> Element<'static,
 Store callback values in your application and rebuild the view. Use
 `SegmentSelection::Multiple(vec![...])` for independently toggled segments; its
 callback reports the new complete selection. Item values should be unique.
-Labeled sliders reserve 32px above their 48px interaction area. Range labels
-separate when close together; focus or drag shows both values without moving
-nearby controls. Measured progress uses a critically damped spring and finishes
+At the default text scale, labeled baseline sliders reserve 32px above their
+48px interaction area. Focus or drag shows both range values, separating
+nearby labels as needed. Measured progress uses a critically damped spring and finishes
 the current loading sequence when switching from indeterminate mode. See the
 value controls milestone (`docs/VALUES.md` in the source checkout) for timing, validation and scope.
 
@@ -75,6 +75,30 @@ their allocated diameter and show the inactive track while loading. Optional
 effect. `loading_indicator().contained(true)` uses the canonical seven-shape
 morph sequence. Pause, reduced motion and modal-background animation are covered
 by timed tests. Details and examples (`docs/LOADING_PROGRESS.md` in the source checkout).
+
+## Centered and range sliders
+
+The Expressive recipe narrows the active handle and shows its label on press
+or keyboard focus. Use a symmetric domain to center zero and reserve height
+when using a vertical track. Put related controls in one focus scope.
+
+```rust
+use iced::widget::row;
+use iced_m3::{Element, Recipe, SliderSize, Theme, focus};
+
+#[derive(Clone)]
+enum Message { Balance(f32), Band((f32, f32)) }
+
+fn mixer(theme: &Theme, balance: f32, band: (f32, f32)) -> Element<'static, Message> {
+    let controls = theme.widgets().recipe(Recipe::Expressive);
+    focus::scope(row![
+        controls.slider(-1.0..=1.0, balance).centered(true)
+            .vertical(true).height(200).on_change(Message::Balance),
+        controls.range_slider(0.0..=100.0, band).size(SliderSize::Small)
+            .step(10.0).ticks(true).labeled(true).on_change(Message::Band),
+    ].spacing(16))
+}
+```
 
 ## Sheets and primary actions
 

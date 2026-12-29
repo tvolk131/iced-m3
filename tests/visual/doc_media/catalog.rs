@@ -131,7 +131,7 @@ doc_examples! {
     }
     slider {
         title: "Slider", size: (360.0, 144.0), scale: 2, budget: 350_000,
-        compare: false, animated: true, variants_size: (360.0, 464.0),
+        compare: false, animated: true, variants_size: (360.0, 552.0),
         caption: "Drag from 50 to 80, release, then drag back to 50. Values snap to steps of 10; each release commits once. The surrounding focus::scope clears focus on an outside click, hiding the label.",
         view: fn view(value: f32, discrete: bool, disabled: bool) -> Element<'static, Message> {
             let control = slider(0.0..=100.0, value).labeled(true).disabled(disabled)
@@ -143,6 +143,8 @@ doc_examples! {
             typography("Continuous", TypeScale::TitleSmall), view(35.0, false, false),
             typography("Discrete", TypeScale::TitleSmall), view(70.0, true, false),
             typography("Disabled", TypeScale::TitleSmall), view(50.0, true, true),
+            typography("Expressive · centered", TypeScale::TitleSmall),
+            slider(-50.0..=50.0, -30.0).centered(true).on_change(Message::Value),
         ].spacing(8).into(),
     }
     text_field {
@@ -405,13 +407,19 @@ doc_examples! {
     }
     range_slider {
         title: "Range slider", size: (360.0, 144.0), scale: 1, budget: 400_000,
-        compare: false, animated: true, variants_size: (360.0, 350.0),
+        compare: false, animated: true, variants_size: (360.0, 392.0),
         caption: "Drag the upper handle from 50 to 80 and back, keeping the lower value at 20. The surrounding focus::scope clears focus on an outside click.",
         view: fn view(upper: f32, disabled: bool) -> Element<'static, Message> {
             range_slider(0.0..=100.0, (20.0, upper)).step(10.0).ticks(true).labeled(true)
                 .disabled(disabled).on_change(Message::Range).on_release(Message::Action).into()
         },
-        make: |s| view(s.value, false), variants: || widget::column![view(70.0, false), view(80.0, true)].spacing(24).into(),
+        make: |s| view(s.value, false),
+        variants: || widget::column![
+            view(70.0, false), view(80.0, true),
+            typography("Expressive · stepped", TypeScale::TitleSmall),
+            range_slider(0.0..=100.0, (20.0, 70.0)).recipe(Recipe::Expressive)
+                .step(10.0).ticks(true).on_change(Message::Range),
+        ].spacing(16).into(),
     }
     linear_progress {
         title: "Linear progress", size: (320.0, 100.0), scale: 1, budget: 400_000,

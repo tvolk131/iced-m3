@@ -72,7 +72,7 @@ press effect rather than a pointer-origin radial ripple.
 
 ## Range slider
 
-`range_slider(domain, (lower, upper))` uses the existing baseline slider geometry:
+`range_slider(domain, (lower, upper))` defaults to the baseline slider geometry with
 a 4px track, two 20px circular handles and a 48px interaction area. Only the track
 between handles is active. `.on_change` publishes the complete pair; `.on_release`
 publishes once after the final change of a completed drag. Cancellation does not
@@ -85,14 +85,17 @@ domains are inert; nonfinite and reversed input values are normalized. Closest
 handle selection is based on pointer distance. Handles meet without crossing.
 When they overlap, clicking to the left moves the lower handle and clicking to
 the right moves the upper handle. A press directly on both handles waits for
-the first meaningful drag direction. Each handle has its own Tab stop and
+the first meaningful drag direction and gives focus to the handle that moves.
+Each handle has its own Tab stop and
 uses the [slider keys](VALUES.md#sliders). Dense ticks are omitted when they
 cannot be visually separated.
 
-Labeled sliders reserve 32px at the default type scale and extra space for
+Labeled baseline sliders reserve 32px at the default type scale and extra space for
 taller labels. Hover shows the nearest value. Focus and dragging show both
 values, separating the bubbles when necessary. The active handle survives
-view rebuilds.
+view rebuilds. The [Expressive recipe](VALUES.md#expressive-sliders) supports
+five sizes and either axis. It shows one value at a time during press or
+keyboard focus.
 
 ## Gallery and validation
 

@@ -82,6 +82,23 @@ back to baseline metrics; negative/nonfinite shape sizes fall back to their
 default role. Tracking remains metadata: iced's public text API cannot apply it.
 `Theme::expressive()` preserves custom typography and shapes.
 
+### Component recipes
+
+Use `Recipe` to choose a layout when building a view. This currently applies
+to single and range sliders. An explicit choice on a builder takes precedence
+over the factory, including when a size or orientation would opt into Expressive
+layout. You can keep the standard motion settings with either recipe.
+
+```rust
+use iced_m3::{Element, Recipe, Theme};
+
+let controls = Theme::light().widgets().recipe(Recipe::Expressive);
+let volume: Element<'_, f32> = controls.slider(0.0..=1.0, 0.6)
+    .labeled(true).on_change(|value| value).into();
+let bounds: Element<'_, (f32, f32)> = controls.range_slider(0.0..=1.0, (0.2, 0.8))
+    .recipe(Recipe::Baseline).on_change(|pair| pair).into();
+```
+
 ### Interaction targets
 
 Choose a minimum target on a button, icon button, chip or FAB, or set the

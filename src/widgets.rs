@@ -13,6 +13,16 @@ use crate::{
 use iced::widget;
 use std::ops::RangeInclusive;
 
+/// Component layout and appearance, chosen separately from theme motion.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Recipe {
+    /// Keep the original component dimensions.
+    #[default]
+    Baseline,
+    /// Use the current Expressive geometry on supporting builders.
+    Expressive,
+}
+
 /// An owned typography snapshot for constructing a view. Obtain it from
 /// [`Theme::widgets`], and recreate it when the application's theme changes.
 /// Custom child widgets keep their own typography. Colors and shape roles still
@@ -21,6 +31,7 @@ use std::ops::RangeInclusive;
 pub struct Widgets {
     pub(crate) typography: Typography,
     pub(crate) target_size: crate::TargetSize,
+    pub(crate) recipe: Recipe,
 }
 
 impl Theme {
@@ -33,6 +44,12 @@ impl Theme {
 }
 
 impl Widgets {
+    /// Choose the default recipe for single and range sliders. Per-widget
+    /// recipes take precedence. This leaves other component types unchanged.
+    pub fn recipe(mut self, recipe: Recipe) -> Self {
+        self.recipe = recipe;
+        self
+    }
     /// Reserve interaction space on buttons, icon buttons, chips and FABs
     /// constructed by this factory. Individual builders can override it.
     pub fn target_size(mut self, size: crate::TargetSize) -> Self {
@@ -303,7 +320,7 @@ impl Widgets {
         range: RangeInclusive<f32>,
         value: f32,
     ) -> Slider<'a, Message> {
-        slider(range, value).with_typography(self.typography.clone())
+        slider(range, value).with_factory(self)
     }
 
     pub fn range_slider<'a, Message>(
@@ -311,7 +328,7 @@ impl Widgets {
         range: RangeInclusive<f32>,
         values: (f32, f32),
     ) -> RangeSlider<'a, Message> {
-        range_slider(range, values).with_typography(self.typography.clone())
+        range_slider(range, values).with_factory(self)
     }
 
     pub fn app_bar<'a, Message>(&self, title: impl Into<String>) -> AppBar<'a, Message> {

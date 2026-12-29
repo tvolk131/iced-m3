@@ -17,7 +17,8 @@ The following changes supersede the September findings below.
   A 4px `on_secondary_container` stop marks each exposed inactive end, including
   the short last interval of stepped ranges. Pixel tests check at least 3:1
   contrast against the track and surface in both stock themes. Check custom
-  palettes separately.
+  palettes separately. The [Expressive recipe](VALUES.md#expressive-sliders)
+  uses split tracks, narrow handles and a single active value indicator.
 - [State layer tokens](https://github.com/androidx/androidx/blob/bbf94b294788974f0712fe76f3ba0860da8a07cd/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/StateLayerTokens.kt)
   define 8% hover, 10% focus and press, and 16% drag. `tokens::state` keeps the
   Material Web outlined icon focus exception at 8%. Disabled outlines and

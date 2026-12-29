@@ -21,13 +21,13 @@ use iced::{
 };
 use iced_m3::{
     AppBar, Button, ButtonVariant, Element, FabColor, FabSize, MenuItem, NavigationItem,
-    NavigationLayout, RadioOption, Segment, SegmentSelection, SelectOption, SurfaceVariant, Tab,
-    TabVariant, Theme, TypeScale, app_bar, assist_chip, badge, bottom_sheet, button, checkbox,
-    chip, circular_progress, context_menu, dialog::dialog, divider, extended_fab, fab, filter_chip,
-    icon_button, input_chip, linear_progress, list, list_item, menu, navigation_bar,
-    navigation_rail, radio_group, range_slider, search_bar, segmented_buttons, select, sheet,
-    side_sheet, slider, snackbar, suggestion_chip, surface, switch, tabs, text_field, tooltip,
-    typography,
+    NavigationLayout, RadioOption, Recipe, Segment, SegmentSelection, SelectOption, SliderSize,
+    SurfaceVariant, Tab, TabVariant, Theme, TypeScale, app_bar, assist_chip, badge, bottom_sheet,
+    button, checkbox, chip, circular_progress, context_menu, dialog::dialog, divider, extended_fab,
+    fab, filter_chip, icon_button, input_chip, linear_progress, list, list_item, menu,
+    navigation_bar, navigation_rail, radio_group, range_slider, search_bar, segmented_buttons,
+    select, sheet, side_sheet, slider, snackbar, suggestion_chip, surface, switch, tabs,
+    text_field, tooltip, typography,
 };
 use icons::Icon;
 
@@ -147,6 +147,8 @@ struct Gallery {
     export_id: u64,
     export_cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     preview_value: f32,
+    expressive_sliders: bool,
+    preview_band: (f32, f32),
     feedback_loading: bool,
     loading_paused: bool,
     traveling_wave: bool,
@@ -241,6 +243,8 @@ impl Default for Gallery {
             export_id: 0,
             export_cancel: None,
             preview_value: 0.4,
+            expressive_sliders: true,
+            preview_band: (20., 80.),
             feedback_loading: true,
             loading_paused: false,
             traveling_wave: false,
@@ -337,6 +341,8 @@ enum Message {
     CancelExport,
     ExportTick(u64, u8),
     PreviewValue(f32),
+    ExpressiveSliders(bool),
+    PreviewBand((f32, f32)),
     LoadingPaused(bool),
     TravelingWave(bool),
     FeedbackLoading(bool),
@@ -552,6 +558,8 @@ impl Gallery {
             }
             Message::CancelNew => self.creating = false,
             Message::PreviewValue(value) => self.preview_value = value,
+            Message::ExpressiveSliders(enabled) => self.expressive_sliders = enabled,
+            Message::PreviewBand(band) => self.preview_band = band,
             Message::LoadingPaused(value) => self.loading_paused = value,
             Message::TravelingWave(value) => self.traveling_wave = value,
             Message::FeedbackLoading(value) => self.feedback_loading = value,
@@ -1132,6 +1140,7 @@ impl Gallery {
                 .wrap(),
                 self.checkbox_states(),
                 self.value_controls(),
+                self.slider_lab(),
                 self.loading_progress(),
                 self.primary_actions(),
                 self.chip_variants(),
@@ -1709,6 +1718,66 @@ impl Gallery {
         )
         .variant(SurfaceVariant::Outlined)
         .into()
+    }
+    fn slider_lab(&self) -> Element<'_, Message> {
+        let recipe = if self.expressive_sliders {
+            Recipe::Expressive
+        } else {
+            Recipe::Baseline
+        };
+        let controls = self.theme().widgets().recipe(recipe);
+        let (low, high) = self.preview_band;
+        let mut examples = column![
+            typography("Slider layouts", TypeScale::TitleLarge),
+            switch(self.expressive_sliders)
+                .label("Expressive layout")
+                .on_toggle(Message::ExpressiveSliders),
+            typography(
+                format!("Intensity · {:.0}%", self.preview_value * 100.),
+                TypeScale::LabelLarge
+            ),
+            slider(0.0..=1., self.preview_value)
+                .size(SliderSize::Medium)
+                .inset_icon(Icon::Activity)
+                .recipe(recipe)
+                .value_label(format!("{:.0}%", self.preview_value * 100.))
+                .on_change(Message::PreviewValue),
+            typography(
+                format!("Range · {low:.0}% to {high:.0}%"),
+                TypeScale::LabelLarge
+            ),
+            controls
+                .range_slider(0.0..=100., self.preview_band)
+                .step(10.)
+                .ticks(true)
+                .value_labels(format!("{low:.0}%"), format!("{high:.0}%"))
+                .on_change(Message::PreviewBand),
+        ]
+        .spacing(12);
+        if self.expressive_sliders {
+            examples = examples.push(
+                row![
+                    controls
+                        .slider(0.0..=1., self.preview_value)
+                        .vertical(true)
+                        .centered(true)
+                        .height(168)
+                        .on_change(Message::PreviewValue),
+                    column![
+                        typography("Centered intensity", TypeScale::LabelLarge),
+                        muted(
+                            "Move above or below 50%. Both controls adjust the same value.",
+                            TypeScale::BodyMedium
+                        ),
+                    ]
+                    .spacing(4)
+                    .width(Length::Fill)
+                ]
+                .spacing(12)
+                .align_y(Alignment::Center),
+            );
+        }
+        surface(examples).variant(SurfaceVariant::Outlined).into()
     }
     fn export_page(&self) -> Element<'_, Message> {
         let busy = self.export_tick.is_some();
@@ -3601,6 +3670,45 @@ mod tests {
                         width as u32
                     ),
                 );
+            }
+        }
+    }
+    #[test]
+    fn switching_slider_layouts_keeps_the_controlled_values() {
+        let mut gallery = Gallery::default();
+        let _ = gallery.update(Message::PreviewBand((30., 90.)));
+        let _ = gallery.update(Message::PreviewValue(0.75));
+        for enabled in [false, true] {
+            let _ = gallery.update(Message::ExpressiveSliders(enabled));
+            assert_eq!(gallery.expressive_sliders, enabled);
+            assert_eq!(gallery.preview_band, (30., 90.));
+            assert_eq!(gallery.preview_value, 0.75);
+        }
+    }
+    #[test]
+    #[ignore = "reference suite; run with --ignored"]
+    fn visual_references_slider_gallery() {
+        for dark in [false, true] {
+            for (width, expressive_sliders) in [(320., true), (640., true), (320., false)] {
+                let gallery = Gallery {
+                    dark,
+                    expressive_sliders,
+                    ..Default::default()
+                };
+                let mut ui = visual_harness::Harness::new(
+                    container(gallery.slider_lab()).padding(12),
+                    Size::new(width, if expressive_sliders { 680. } else { 420. }),
+                    gallery.theme(),
+                );
+                ui.at(0);
+                ui.frame();
+                let scheme = if dark { "dark" } else { "light" };
+                let layout = if expressive_sliders {
+                    "expressive"
+                } else {
+                    "baseline"
+                };
+                ui.capture_at(500, &format!("gallery-sliders/{scheme}/{layout}-{width}"));
             }
         }
     }

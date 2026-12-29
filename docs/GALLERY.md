@@ -13,6 +13,10 @@ quality slider, preparation and export progress, cancellation and a completion
 snackbar. This is a four-second simulation; it does not create or modify files.
 **Components → Values and progress** also demonstrates a continuous slider,
 disabled steps and both progress shapes.
+In **Components → Slider layouts**, switch between baseline and Expressive
+while keeping the values. Move the intensity control to the minimum to see
+its icon change sides. The vertical control adjusts the same value around 50%.
+Tab through the range handles and use Space with an arrow for a larger step.
 
 **Workspace → Files** now opens editable file details: a standard side sheet on
 wide windows and a detached modal bottom sheet below 900px. Notes survive closing and

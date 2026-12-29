@@ -1,7 +1,7 @@
 # Visual regression tests
 
 Every current component family has reference-image coverage. The suite stores
-3,063 PNGs across component states, timed animation frames and gallery
+3,089 PNGs across component states, timed animation frames and gallery
 compositions. These complement the ordinary interaction tests. A passing
 comparison means the rendered pixels match the reviewed reference; it does not
 establish complete Material 3 compliance. This guide owns the current reference
@@ -194,6 +194,7 @@ every component or motion scheme.
 | Search | Docked/full-window expansion and collapse at fixed times, empty and populated queries in both themes |
 | Chip families | Assist/suggestion/filter/input; hover, held, selection transition, remove held and disabled |
 | Range slider | Separated/coincident/endpoints; hover, held bubble, drag, release and disabled |
+| Expressive sliders | Five sizes, passive icons, midpoint and endpoint gaps, vertical tracks, focus transfer, press and release, labels at double text scale |
 | Adaptive navigation and pickers | Breakpoint layouts, keyboard focus/held keys, app-bar collapse/ellipsis, date/range/year/manual entry, 12/24-hour time drafts and picker actions |
 | Expressive and carousel | Action sizes/shapes, group press/rebound, switch springs, rail width, FAB-menu lifecycles, all carousel layouts/masks/snapping and sheet resizing |
 | Loading and waves | Canonical morphs, linear/circular waves, extrema, pause/resume, measured/loading handoffs, buffers and multicolor cycles |
@@ -214,6 +215,7 @@ the family table. The linked guides retain their design sources and adaptations.
 | `sheet-*`, `fab-*`, `gallery-sheets` | Sheet interruption, nested menus, scrolled content and FAB sizes/colors; [sheets and FABs](SHEETS.md) |
 | `targets` | Compact, 44px and 48px layouts, separate removal focus, detached sheet handle focus and press in light and dark themes |
 | `search-*`, `chip-variants`, `range-slider-*` | Docked/full search, empty/populated queries, independent chip removal and overlapping range handles; [search and filtering](SEARCH.md) |
+| `expressive-sliders`, `gallery-sliders` | Standard, centered and range tracks, focus and movement, and the gallery layout switch at 320px and 640px. See [Expressive sliders](VALUES.md#expressive-sliders). |
 | `adaptive-*`, `picker-*`, `completion-*` | Breakpoint layouts, held keyboard focus, picker modes, carousel masks and FAB-menu exit; [catalog completion](COMPLETION.md) |
 | `desktop-*` | Three-level/edge-flipped menus, full-screen fixed headers and scrolled bodies at 320/840px, calendars above/below their triggers, modal rail entry/exit; [desktop behavior](DESKTOP.md) |
 | `polish-*` | Basic/full-screen dialog translation, menu type-ahead, button feedback, tooltip delay and both snackbar visibility directions; [motion](MOTION_POLISH.md) |
