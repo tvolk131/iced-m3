@@ -24,7 +24,7 @@ Run `cargo xtask doc-media build` for the illustrated reference; see
 | Badges | `badge(count)`, `badge_dot()`, `badged(content, count)` | Count pill including `99+`; pass `None` to `badged` for a positioned dot |
 | Tabs | `tabs(items, selected)` | Primary/secondary; icons, badges, disabled items, animated indicator and optional horizontal scrolling |
 | Lists | `list(items)`, `list_item(headline)` | Supporting text/overline, leading/trailing content, row selection and independently interactive child controls |
-| App bar | `app_bar(title)` | Small, center-aligned, medium and large bars; controlled collapse and optional scrolled elevation |
+| App bar | `app_bar(title)` | Small, center-aligned, medium and large bars; controlled collapse, scrolled fill and optional shadow |
 | Navigation rail | `navigation_rail(items, selected)` | 80/280px collapsed/expanded rail with animated width, roving focus and overflow scrolling; modal host available |
 | Navigation bar/adaptive layout | `navigation_bar`, `adaptive_navigation` | Compact bar and app-owned selection; switches navigation layout based on available width |
 | Sliders | `slider(range, value)`, `range_slider(range, (lower, upper))` | Single or two-handle selection; continuous/stepped values, ticks/value bubble, hover/drag feedback, release callback and disabled states |

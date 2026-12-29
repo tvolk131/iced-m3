@@ -18,7 +18,7 @@ milestone. Typography uses the already bundled Roboto and shared type scale.
 | Primary tabs | 48px label-only or 64px icon+label; Title Small 14/20 Medium; primary selection and 3px rounded-top indicator | [Primary-tab tokens](https://github.com/material-components/material-web/blob/main/tokens/versions/v0_192/_md-comp-primary-navigation-tab.scss) |
 | Secondary tabs | 48px; Title Small; on-surface selected label and primary 2px full-tab indicator | [Secondary-tab tokens](https://github.com/material-components/material-web/blob/main/tokens/versions/v0_192/_md-comp-secondary-navigation-tab.scss) |
 | Lists | 56/72/88px minimum rows; 16px horizontal padding; Body Large headline, Body Medium supporting text and Label Small overline | [List tokens](https://github.com/material-components/material-web/blob/main/tokens/versions/v0_192/_md-comp-list.scss) |
-| Small app bar | 64px height; Title Large 22/28; surface at rest, surface-container and elevation when scrolled | [App-bar tokens](https://github.com/material-components/material-web/blob/main/tokens/versions/v0_192/_md-comp-top-app-bar-small.scss) |
+| Small app bar | 64px height; Title Large 22/28; surface at rest, surface-container when scrolled | [App-bar tokens](https://github.com/material-components/material-web/blob/main/tokens/versions/v0_192/_md-comp-top-app-bar-small.scss) |
 | Navigation rail | 80px width; 24px icon in a 56×32 secondary-container selection pill; Label Medium 12/16 | [Rail tokens](https://github.com/material-components/material-web/blob/main/tokens/versions/v0_192/_md-comp-navigation-rail.scss) |
 | Switch | 52×32 track; 16px off/24px on thumb; 28px pressed thumb and a 40px circular state layer that follows the thumb | [Switch tokens](https://github.com/material-components/material-web/blob/main/tokens/versions/v0_192/_md-comp-switch.scss) |
 
@@ -42,13 +42,15 @@ use the new `surface_container_highest` role. References:
   Concise labels suit fixed tabs; longer labels and counts should use scrolling.
   Indicator transitions are internal and stop scheduling frames when settled.
 - Lists accept leading/trailing content, including independent checkboxes, switches,
-  menus and action buttons. A trailing action handles its own click before the row.
+  menus and action buttons. The text and both side slots align at the top with
+  12px padding for three or more rendered lines or rows at least 88px tall.
+  Shorter rows center their contents. A trailing action handles its own click before the row.
   Crossing between child and row during a drag cancels the gesture. Rows without an
   action remain static while their controls work. Disabled rows block all input;
   custom children need their own disabled styling in the consuming view.
 - App bars take a title, optional leading content and any number of trailing actions.
-  Long titles clip within their allotted slot. `.scrolled(bool)` is controlled by
-  the application; it does not install a scroll listener. Keep actions compact.
+  The application drives `.scrolled(bool)` from its own scroll state. Scrolling
+  changes the fill. Use `.scrolled_shadow(true)` to also cast a level-2 shadow.
 - Rails scroll their header and destinations when tall; the optional footer stays
   below the scrolling area. Rail hover feedback covers the icon pill and remains
   visible on the selected destination. Supply passive, square icon content.

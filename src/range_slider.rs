@@ -11,10 +11,7 @@ use std::{cell::Cell, ops::RangeInclusive};
 pub struct RangeSlider<'a, Message> {
     typography: crate::Typography,
     scale: Slider<'a, Message>,
-    range: RangeInclusive<f32>,
     values: (f32, f32),
-    step: Option<f32>,
-    ticks: bool,
     labeled: bool,
     labels: Option<(String, String)>,
     on_change: Option<Box<dyn Fn((f32, f32)) -> Message + 'a>>,
@@ -31,11 +28,8 @@ pub fn range_slider<'a, Message>(
 ) -> RangeSlider<'a, Message> {
     RangeSlider {
         typography: crate::Typography::default(),
-        scale: slider(range.clone(), values.0),
-        range,
+        scale: slider(range, values.0),
         values,
-        step: None,
-        ticks: false,
         labeled: false,
         labels: None,
         on_change: None,
@@ -66,12 +60,11 @@ impl<'a, Message> RangeSlider<'a, Message> {
         self
     }
     pub fn step(mut self, step: f32) -> Self {
-        self.step = (step.is_finite() && step > 0.0).then_some(step);
         self.scale = self.scale.step(step);
         self
     }
     pub fn ticks(mut self, ticks: bool) -> Self {
-        self.ticks = ticks;
+        self.scale = self.scale.ticks(ticks);
         self
     }
     /// Reserve label space. Hover shows the nearest value; focus/drag shows both.
@@ -371,7 +364,7 @@ impl<'a, Message: Clone + 'a> Widget<Message, Theme, Renderer> for RangeSlider<'
             let hovered = !cancelled && over && nearest == Some(i);
             let pressed = state.dragging && state.active.unwrap_or(state.last_active) == i;
             let changed = state.hover[i].set_motion(
-                if hovered { 0.08 } else { 0.0 },
+                if hovered { tokens::state::HOVER } else { 0.0 },
                 now,
                 state.motion.get().short,
                 state.motion.get().effects(crate::MotionSpeed::Fast),
@@ -497,37 +490,7 @@ impl<'a, Message: Clone + 'a> Widget<Message, Theme, Renderer> for RangeSlider<'
                     color,
                 );
             }
-            if self.ticks
-                && self.scale.valid()
-                && let Some(step) = self.step
-            {
-                let count =
-                    ((*self.range.end() as f64 - *self.range.start() as f64) / step as f64).floor();
-                if count <= (track.width / 4.0) as f64 {
-                    for i in 0..=count as u32 {
-                        let fraction = self
-                            .scale
-                            .fraction((*self.range.start() as f64 + i as f64 * step as f64) as f32);
-                        let x = track.x + track.width * fraction;
-                        if xs.iter().all(|thumb_x| (x - thumb_x).abs() > thumb + 1.0) {
-                            quad(
-                                Rectangle::new(
-                                    Point::new(x - 1.0, track.y - 1.0),
-                                    Size::new(2.0, 2.0),
-                                ),
-                                1.0,
-                                if !enabled {
-                                    alpha(c.on_surface, 0.38)
-                                } else if fraction > fractions[0] && fraction < fractions[1] {
-                                    c.on_primary
-                                } else {
-                                    c.on_surface_variant
-                                },
-                            );
-                        }
-                    }
-                }
-            }
+            self.scale.draw_marks(track, &xs, enabled, theme, &mut quad);
             for i in [1 - state.last_active, state.last_active] {
                 let x = xs[i];
                 let halo = tokens::size::SLIDER_STATE_LAYER / 2.0;
@@ -542,13 +505,17 @@ impl<'a, Message: Clone + 'a> Widget<Message, Theme, Renderer> for RangeSlider<'
                         alpha(
                             c.primary,
                             if state.focus[i].focused && state.focus[i].visible {
-                                0.12
+                                tokens::state::FOCUS
                             } else {
                                 state.hover[i].value
                             },
                         ),
                     );
-                    quad(area, halo, alpha(c.primary, state.press[i].value * 0.12));
+                    quad(
+                        area,
+                        halo,
+                        alpha(c.primary, state.press[i].value * tokens::state::PRESSED),
+                    );
                 }
                 // Coincident disabled handles must not compound their translucent fills.
                 if i == state.last_active || xs[0] != xs[1] {

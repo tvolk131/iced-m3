@@ -433,8 +433,12 @@ impl<'a, Message: 'a> Button<'a, Message> {
     pub(crate) fn group_compression(&mut self, left: f32, right: f32) {
         self.group_compression = (left, right);
     }
-    pub(crate) fn layout_width(&mut self, width: Length) {
-        self.width = width;
+    pub(crate) fn group_spacing(&self) -> f32 {
+        match self.size.unwrap_or_default() {
+            ButtonSize::ExtraSmall => 18.0,
+            ButtonSize::Small => 12.0,
+            ButtonSize::Medium | ButtonSize::Large | ButtonSize::ExtraLarge => 8.0,
+        }
     }
     pub fn corner_radius(mut self, radius: iced::border::Radius) -> Self {
         self.corners = Some(radius);
@@ -833,7 +837,7 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
         if state.ripple.tick(now, state.motion.get()) {
             shell.request_redraw();
         }
-        let target = if over { 0.08 } else { 0.0 };
+        let target = if over { tokens::state::HOVER } else { 0.0 };
         if state.layer.set_motion(
             target,
             now,
@@ -886,9 +890,9 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
         let focused = state.focus.focused && state.focus.visible && !state.focus.suppressed;
         let layer_opacity = if focused {
             if self.icon && self.variant == ButtonVariant::Outlined {
-                0.08
+                tokens::state::OUTLINED_ICON_FOCUS
             } else {
-                0.12
+                tokens::state::FOCUS
             }
         } else {
             state.layer.value
@@ -897,7 +901,11 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
             .card
             .is_some_and(|(_, disabled, dragged)| dragged && !disabled);
         let enabled = enabled || dragged;
-        let layer_opacity = if dragged { 0.16 } else { layer_opacity };
+        let layer_opacity = if dragged {
+            tokens::state::DRAGGED
+        } else {
+            layer_opacity
+        };
         let (background, foreground) = if let Some((variant, true, _)) = self.card {
             (
                 match variant {
@@ -1153,7 +1161,7 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
             let amount = if state.pressed {
                 0.0
             } else {
-                (state.layer.value / 0.08).clamp(0.0, 1.0)
+                (state.layer.value / tokens::state::HOVER).clamp(0.0, 1.0)
             };
             crate::elevation::draw_transition(
                 renderer,
@@ -1198,7 +1206,10 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
                     radius,
                     state.origin,
                     state.ripple.expansion.value,
-                    alpha(foreground, 0.12 * state.ripple.opacity.value),
+                    alpha(
+                        foreground,
+                        tokens::state::PRESSED * state.ripple.opacity.value,
+                    ),
                     &state.ripple_image,
                 );
             }
@@ -1264,7 +1275,10 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Button<'_, Message> {
                     radius,
                     iced::Point::new(0.5, 0.5),
                     state.ripple.expansion.value,
-                    alpha(foreground, 0.12 * state.ripple.opacity.value),
+                    alpha(
+                        foreground,
+                        tokens::state::PRESSED * state.ripple.opacity.value,
+                    ),
                     &state.ripple_image,
                 );
             }

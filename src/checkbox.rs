@@ -491,7 +491,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Control<'_, Message> {
                 state.focus.visible = false;
                 state.pressed = true;
                 if self.switch {
-                    state.layer = Transition::new(0.12);
+                    state.layer = Transition::new(tokens::state::PRESSED);
                 } else {
                     state.ripple.start(now, state.motion.get());
                 }
@@ -552,9 +552,9 @@ impl<Message> Widget<Message, Theme, Renderer> for Control<'_, Message> {
         }
         changed |= state.layer.set(
             if self.switch && pressing {
-                0.12
+                tokens::state::PRESSED
             } else if over {
-                0.08
+                tokens::state::HOVER
             } else {
                 0.0
             },
@@ -638,7 +638,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Control<'_, Message> {
             c.on_surface
         };
         let layer_opacity = if state.focus.focused && state.focus.visible {
-            state.layer.value.max(0.12)
+            state.layer.value.max(tokens::state::FOCUS)
         } else {
             state.layer.value
         };
@@ -694,7 +694,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Control<'_, Message> {
                         },
                         // Press feedback overlays the persistent hover circle,
                         // matching Material Web's separate hover/ripple layers.
-                        alpha(press_color, 0.12 * state.ripple.opacity.value),
+                        alpha(press_color, tokens::state::PRESSED * state.ripple.opacity.value),
                     );
                 }
             }
@@ -875,7 +875,7 @@ fn draw_switch(
             alpha(
                 crate::theme::mix(c.on_surface, c.primary, amount),
                 if state.focus.focused && state.focus.visible {
-                    state.layer.value.max(0.12)
+                    state.layer.value.max(tokens::state::FOCUS)
                 } else {
                     state.layer.value
                 },
@@ -886,7 +886,7 @@ fn draw_switch(
         let interaction = if state.focus.focused && state.focus.visible {
             1.0
         } else {
-            (state.layer.value / 0.08).clamp(0.0, 1.0)
+            (state.layer.value / tokens::state::HOVER).clamp(0.0, 1.0)
         };
         crate::theme::mix(
             crate::theme::mix(c.outline, c.on_surface_variant, interaction),

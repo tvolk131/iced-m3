@@ -18,6 +18,15 @@ pub mod shape {
     pub const EXTRA_LARGE: f32 = 28.0;
     pub const FULL: f32 = 999.0;
 }
+/// Material state-layer opacities. Disabled fills and outlines have separate roles.
+pub mod state {
+    pub const HOVER: f32 = 0.08;
+    pub const FOCUS: f32 = 0.10;
+    pub const PRESSED: f32 = 0.10;
+    pub const DRAGGED: f32 = 0.16;
+    /// Material Web baseline outlined icon button exception.
+    pub const OUTLINED_ICON_FOCUS: f32 = 0.08;
+}
 /// Component dimensions.
 pub mod size {
     pub const BUTTON: f32 = 40.0;
@@ -48,6 +57,7 @@ pub mod size {
     pub const SLIDER_TARGET: f32 = 48.0;
     pub const SLIDER_THUMB: f32 = 20.0;
     pub const SLIDER_TRACK: f32 = 4.0;
+    pub const SLIDER_STOP: f32 = 4.0;
     pub const SLIDER_STATE_LAYER: f32 = 40.0;
     pub const SLIDER_LABEL: f32 = 28.0;
     pub const SLIDER_LABEL_SPACE: f32 = 32.0;

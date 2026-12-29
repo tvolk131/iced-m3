@@ -1,4 +1,4 @@
-//! State comparisons against the pinned baseline recipes in docs/FIDELITY.md.
+//! State and layout comparisons against the recipes in docs/FIDELITY.md.
 use super::{Message, harness::Harness, icon, padded, reference::Image, theme, themed_name};
 use crate::{
     ButtonVariant, Element, SurfaceVariant, TextFieldVariant, Theme, TypeScale, button, card,
@@ -563,7 +563,7 @@ fn keyboard_focus_has_a_state_layer_without_triggering_selection() {
                 };
                 assert_eq!(
                     pixel(&ui.frame(), (40.0, 25.0)),
-                    swatch(&theme, &[crate::theme::alpha(color, 0.12)])
+                    swatch(&theme, &[crate::theme::alpha(color, 0.10)])
                 );
                 assert!(ui.messages.is_empty());
             }
@@ -584,8 +584,217 @@ fn keyboard_focus_has_a_state_layer_without_triggering_selection() {
         ui.at(200);
         assert_eq!(
             pixel(&ui.frame(), (60.0, 25.0)),
-            swatch(&theme, &[crate::theme::alpha(theme.colors.primary, 0.12)])
+            swatch(&theme, &[crate::theme::alpha(theme.colors.primary, 0.10)])
         );
         assert!(ui.messages.is_empty());
+    }
+}
+
+#[test]
+fn outlined_icon_focus_keeps_its_baseline_exception_and_switch_press_uses_ten_percent() {
+    for dark in [false, true] {
+        let theme = theme(dark);
+        let mut ui = runtime(
+            focus::scope(padded(
+                crate::icon_button(widget::space().width(20).height(20))
+                    .variant(ButtonVariant::Outlined)
+                    .on_press(Message::Action),
+            )),
+            Size::new(100., 84.),
+            theme.clone(),
+        );
+        ui.frame();
+        tab(&mut ui);
+        ui.at(200);
+        assert_eq!(
+            pixel(&ui.frame(), (36., 36.)),
+            swatch(
+                &theme,
+                &[crate::theme::alpha(theme.colors.on_surface_variant, 0.08)]
+            )
+        );
+        let mut ui = runtime(
+            padded(switch(false).on_toggle(Message::Toggle)),
+            Size::new(100., 84.),
+            theme.clone(),
+        );
+        ui.frame();
+        ui.move_to((32., 40.));
+        ui.down();
+        ui.at(200);
+        assert_eq!(
+            pixel(&ui.frame(), (32., 22.)),
+            swatch(
+                &theme,
+                &[crate::theme::alpha(theme.colors.on_surface, 0.10)]
+            )
+        );
+    }
+}
+
+#[test]
+fn scrolled_app_bars_change_fill_and_only_cast_a_shadow_on_request() {
+    for dark in [false, true] {
+        let theme = theme(dark);
+        let bar = |scrolled, shadow| {
+            crate::app_bar("Files")
+                .scrolled_shadow(shadow)
+                .scrolled(scrolled)
+                .action(button("Save").on_press(Message::Action))
+        };
+        let mut ui = runtime(bar(false, true), Size::new(360., 104.), theme.clone());
+        let rest = ui.frame();
+        let action = ui.find("Save");
+        let surface = swatch(&theme, &[theme.colors.surface]);
+        assert_eq!(pixel(&rest, (160., 62.)), surface);
+        ui.rebuild(
+            crate::app_bar("Files")
+                .scrolled(true)
+                .action(button("Save").on_press(Message::Action)),
+        );
+        let flat = ui.frame();
+        assert_eq!(
+            pixel(&flat, (160., 62.)),
+            swatch(&theme, &[theme.colors.surface_container])
+        );
+        assert!(flat.crop(0, 128, 720, 80) == rest.crop(0, 128, 720, 80));
+        assert_eq!(ui.find("Save"), action);
+        ui.click("Save");
+        assert_eq!(ui.messages, [Message::Action]);
+        ui.leave();
+        ui.at(1000);
+        ui.rebuild(bar(true, true));
+        assert!(ui.frame().crop(200, 128, 80, 24) != flat.crop(200, 128, 80, 24));
+    }
+}
+
+fn row_with_controls(headline: &'static str) -> crate::ListItem<'static, Message> {
+    crate::list_item(headline)
+        .leading(typography("A", TypeScale::BodyLarge))
+        .trailing(button("Edit").on_press(Message::Action))
+        .on_press(Message::Select(1))
+}
+
+#[test]
+fn list_side_content_aligns_to_actual_lines_across_resizes_and_routes_clicks() {
+    let mut ui = runtime(
+        row_with_controls("Title"),
+        Size::new(720., 300.),
+        theme(false),
+    );
+    assert_eq!(ui.find("A").center_y(), 28.);
+    assert_eq!(ui.find("Edit").center_y(), 28.);
+    ui.rebuild(row_with_controls("Title").supporting_text("Subtitle"));
+    assert_eq!(ui.find("A").center_y(), 36.);
+    assert_eq!(ui.find("Edit").center_y(), 36.);
+    ui.rebuild(
+        row_with_controls("Title")
+            .supporting_text("Subtitle")
+            .overline("Notes"),
+    );
+    assert_eq!(ui.find("A").y, 12.);
+    assert_eq!(ui.find("Notes").y, 12.);
+    assert_eq!(ui.find("Edit").center_y(), 32.);
+    ui.rebuild(row_with_controls("Title").supporting_text("First line\nSecond line"));
+    assert_eq!(ui.find("A").y, 12.);
+    assert_eq!(ui.find("Title").y, 12.);
+    let text = "Share the document with everyone in the design team";
+    ui.rebuild(row_with_controls(text));
+    assert_eq!(ui.find("A").center_y(), 28.);
+    ui.resize(Size::new(440., 300.));
+    assert_eq!(ui.find(text).height, 48.);
+    assert_eq!(ui.find("A").center_y(), 36.);
+    ui.resize(Size::new(275., 300.));
+    assert!(ui.find(text).height >= 72.);
+    assert_eq!(ui.find("A").y, 12.);
+    assert_eq!(ui.find(text).y, 12.);
+    assert_eq!(ui.find("Edit").center_y(), 32.);
+    ui.click("Edit");
+    ui.click(text);
+    assert_eq!(ui.messages, [Message::Action, Message::Select(1)]);
+    ui.resize(Size::new(720., 300.));
+    assert_eq!(ui.find("A").center_y(), 28.);
+    ui.rebuild(row_with_controls("Title").leading(widget::space().width(40).height(72)));
+    assert_eq!(ui.find("Title").y, 12.);
+    assert_eq!(ui.find("Edit").center_y(), 32.);
+    let scaled = theme(false).typography(crate::Typography::default().scaled(1.5));
+    ui.rebuild(
+        scaled
+            .widgets()
+            .list_item("Title")
+            .supporting_text("Subtitle")
+            .leading(typography("A", TypeScale::BodyLarge)),
+    );
+    assert_eq!(ui.find("A").center_y(), 41.);
+}
+
+#[test]
+fn slider_endpoints_contrast_with_both_the_surface_and_inactive_track() {
+    fn luminance([r, g, b, _]: [u8; 4]) -> f32 {
+        let [r, g, b, _] = Color::from_rgb8(r, g, b).into_linear();
+        0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    for dark in [false, true] {
+        let theme = theme(dark);
+        let stop = swatch(&theme, &[theme.colors.on_secondary_container]);
+        for ticks in [false, true] {
+            let mut ui = runtime(
+                widget::column![
+                    crate::slider(0.0..=10., 6.)
+                        .step(3.)
+                        .ticks(ticks)
+                        .on_change(Message::Value),
+                    crate::range_slider(0.0..=10., (3., 6.))
+                        .step(3.)
+                        .ticks(ticks)
+                        .on_change(|_| Message::Action),
+                    crate::range_slider(0.0..=10., (0., 10.)).on_change(|_| Message::Action),
+                    crate::slider::<Message>(0.0..=10., 5.),
+                ],
+                Size::new(300., 192.),
+                theme.clone(),
+            );
+            let frame = ui.frame();
+            for (x, y, inner) in [(274., 24., 268.), (26., 72., 32.), (274., 72., 268.)] {
+                let marker = pixel(&frame, (x, y));
+                assert_eq!(marker, stop);
+                for adjacent in [pixel(&frame, (x, y + 5.)), pixel(&frame, (inner, y))] {
+                    let a = luminance(marker);
+                    let b = luminance(adjacent);
+                    assert!((a.max(b) + 0.05) / (a.min(b) + 0.05) >= 3.0);
+                }
+            }
+            for x in [26., 274.] {
+                assert_eq!(
+                    pixel(&frame, (x, 120.)),
+                    swatch(&theme, &[theme.colors.primary])
+                );
+            }
+            assert_ne!(pixel(&frame, (274., 168.)), stop);
+        }
+    }
+}
+
+#[test]
+#[ignore = "reference suite; run with --ignored"]
+fn visual_references_fidelity_layout_and_endpoints() {
+    for dark in [false, true] {
+        let view = widget::column![
+            crate::app_bar("Documents").scrolled(true),
+            row_with_controls("Design notes").supporting_text("Shared today"),
+            row_with_controls("Research")
+                .supporting_text("Comments are visible to everyone on your team.")
+                .selected(true),
+            row_with_controls("Budget")
+                .overline("Finance")
+                .supporting_text("Private"),
+            crate::slider(0.0..=10., 4.).on_change(Message::Value),
+            crate::range_slider(0.0..=10., (3., 6.))
+                .step(3.)
+                .ticks(true)
+                .on_change(|_| Message::Action),
+        ];
+        Harness::new(view, Size::new(382., 422.), theme(dark))
+            .capture(&themed_name("fidelity-layout", dark));
     }
 }

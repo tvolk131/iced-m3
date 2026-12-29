@@ -1,5 +1,31 @@
 # Material fidelity audit
 
+## December 28, 2026 update
+
+The [modernization checklist](MODERNIZATION.md) records sources and progress.
+The following changes supersede the September findings below.
+
+- [Button groups](https://m3.material.io/components/button-groups/specs) use
+  size-specific spacing for standard groups and shape-only feedback for
+  connected groups. See [group sizing and overrides](EXPRESSIVE.md).
+- [App bars](https://m3.material.io/components/app-bars/overview) use fill for
+  scroll separation. [List items](https://m3.material.io/components/lists/specs)
+  align at the top at three rendered lines or 88px. Both use the
+  [documented desktop layout](NAVIGATION.md).
+- [Slider accessibility](https://m3.material.io/components/sliders/accessibility)
+  calls for a visible endpoint. The baseline track keeps its existing color.
+  A 4px `on_secondary_container` stop marks each exposed inactive end, including
+  the short last interval of stepped ranges. Pixel tests check at least 3:1
+  contrast against the track and surface in both stock themes. Check custom
+  palettes separately.
+- [State layer tokens](https://github.com/androidx/androidx/blob/bbf94b294788974f0712fe76f3ba0860da8a07cd/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/StateLayerTokens.kt)
+  define 8% hover, 10% focus and press, and 16% drag. `tokens::state` keeps the
+  Material Web outlined icon focus exception at 8%. Disabled outlines and
+  container fills keep their component roles. Hover and ripple remain separate
+  layers, so their opacities can combine.
+
+## September 2026 audit
+
 Audited 2026-09-13. This pass compares the library's component recipes with
 Google's published tokens and reviews the resulting light/dark renders. It closes
 specific visual/state gaps; it does not certify every pixel, gesture or platform
