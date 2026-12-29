@@ -8,7 +8,7 @@ Run `cargo xtask doc-media build` for the illustrated reference; see
 | --- | --- | --- |
 | Buttons | `button(label)`, `Button::new(content)` | Filled, elevated, outlined, text, tonal; disabled, hover and pressed states; animated tonal release |
 | Text fields | `text_field(label, value)` | Outlined/filled fields, floating label; supporting/error text; secure entry; native selection, clipboard, editing, focus, submit and IME forwarding |
-| Dialogs | `dialog(content)`, `dialog::modal(background, dialog, open)`, `dialog::stack`, `full_screen_dialog` | Retained entrance/exit, nested focus restoration, scrim, Escape/outside dismissal and scrollable long content; `.actions(...)` pins a footer and `.max_height(...)` caps the panel |
+| Dialogs | `dialog(content)`, `dialog::modal(background, dialog, open)`, `dialog::stack`, `full_screen_dialog` | Initial focus on the first enabled control, retained entrance/exit, nested focus restoration, scrim, Escape/outside dismissal and scrollable long content; `.actions(...)` pins a footer and `.max_height(...)` caps the panel |
 | Typography | `typography(text, TypeScale)` | All 15 baseline M3 roles; bundled Roboto Regular/Medium; returns an iced `Text` |
 | Surfaces/cards | `surface(content)`, `card(content)` | Filled, outlined, elevated; arbitrary children, width and padding; interactive cards support disabled/dragged states |
 | Dividers | `divider()` | Semantic outline-variant role |
@@ -20,7 +20,7 @@ Run `cargo xtask doc-media build` for the illustrated reference; see
 | Radio buttons/groups | `radio(label, value, selected)`, `radio_group(options, selected)` | Controlled single selection; animated dot and circular hover/press feedback; disabled options |
 | Menus/selects | `menu(label, items)`, `menu_button(content, items)`, `context_menu(content, items)`, `select(label, options, selected)` | Anchored, scrollable popups; disabled/selected items, separators and shortcut hints; Escape/outside dismissal |
 | Tooltips | `tooltip(content, hint)` | Plain text hint after 500ms; fits/flips within the window; does not intercept input |
-| Snackbars | `snackbar(text)`, `snackbar::host(background, notice)` | Bottom feedback with optional action; four-second timeout; pauses on active-window hover and modal coverage; window-blur pause is opt-in |
+| Snackbars | `snackbar(text)`, `snackbar::host(background, notice)` | Actions persist by default. With `on_dismiss`, actionable notices have a close button and plain notices time out after four seconds. See [timing options](COOKBOOK.md#snackbar-feedback) |
 | Badges | `badge(count)`, `badge_dot()`, `badged(content, count)` | Count pill including `99+`; pass `None` to `badged` for a positioned dot |
 | Tabs | `tabs(items, selected)` | Primary/secondary; icons, badges, disabled items, animated indicator and optional horizontal scrolling |
 | Lists | `list(items)`, `list_item(headline)` | Supporting text/overline, leading/trailing content, row selection and independently interactive child controls |

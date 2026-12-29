@@ -290,13 +290,11 @@ impl<'a, Message: Clone + 'a> Widget<Message, Theme, Renderer> for RangeSlider<'
             track.x + track.width * self.scale.fraction(pair.0),
             track.x + track.width * self.scale.fraction(pair.1),
         ];
-        let nearest = cursor.position().map(|p| {
-            if (p.x - xs[0]).abs() < (p.x - xs[1]).abs() {
-                0
-            } else {
-                1
-            }
-        });
+        // For coincident handles the clicked side chooses which end opens.
+        // A direct press on the handles still waits for the drag direction.
+        let nearest = cursor
+            .position()
+            .map(|p| usize::from(p.x >= (xs[0] + xs[1]) / 2.0));
         let mut change = false;
         let mut release = false;
         match event {

@@ -24,7 +24,7 @@ Snackbars can grow beyond two lines at narrow widths, keeping text and the actio
 reachable. The select uses a 56px outlined trigger with a persistent label and
 value; a floating notched select label is a remaining visual refinement. Its
 arrow is an SVG, so it shares the button foreground without a font-baseline offset.
-The 500ms tooltip delay, four-second snackbar duration and 240px menu width are
+The 500ms tooltip delay, four-second plain snackbar duration and 240px menu width are
 configurable desktop defaults. They are implementation choices, not claims that
 every M3 platform uses identical timing or widths.
 
@@ -39,9 +39,11 @@ every M3 platform uses identical timing or widths.
   idle redraw loop.
 - Tooltips stay noninteractive, delay their appearance, and suppress reopening
   after dismissal until the pointer leaves.
-- Snackbars publish an action or timeout once. IDs distinguish repeated notices;
-  rebuilds preserve remaining time. Hover, deactivation and root dialogs pause
-  the timeout. Background controls retain state, and a covered release cancels
+- Snackbars with actions persist unless given an explicit timeout. Each action,
+  dismissal or timeout publishes once. Rebuilds preserve remaining time for the
+  same notice. Active-window hover, keyboard focus and root dialogs pause the
+  timer. Window blur pauses it on request. See the [cookbook](COOKBOOK.md#snackbar-feedback).
+  Background controls retain state, and a covered release cancels
   an earlier press instead of creating a later accidental action.
 - Full keyboard navigation, screen-reader semantics, submenus, rich tooltips,
   autocomplete, notification queues and popup entrance/exit motion are deferred.

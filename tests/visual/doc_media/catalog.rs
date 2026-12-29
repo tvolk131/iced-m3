@@ -165,7 +165,7 @@ doc_examples! {
     dialog {
         title: "Dialog", size: (480.0, 360.0), scale: 1, budget: 1_100_000,
         compare: false, animated: true, variants_size: (480.0, 424.0),
-        caption: "The retained modal begins open, closes, and opens again. Body and fixed actions are separate. This larger preview uses 1× output at 60 fps.",
+        caption: "The retained modal begins open, closes, and opens again. Cancel takes initial focus in the fixed footer each time the dialog opens. This preview uses 1× output at 60 fps.",
         view: fn view(open: bool) -> Element<'static, Message> {
             dialog::modal(
                 typography("Workspace", TypeScale::HeadlineSmall),
@@ -175,6 +175,7 @@ doc_examples! {
                     text_field("Workspace name", "Studio workspace").on_input(Message::Input),
                 ].spacing(16))
                 .width(380.0)
+                .initial_focus(1)
                 .actions(widget::row![
                     button("Cancel").on_press(Message::Dismiss),
                     button("Save").on_press(Message::Action),

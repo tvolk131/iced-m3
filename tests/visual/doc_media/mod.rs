@@ -79,7 +79,7 @@ fn render(example: &Example, standard: bool) -> Vec<Image> {
     );
     ui.at(0);
     ui.frame();
-    // Settle the initially open dialog; no independent caret clock is focused.
+    // Settle the initially open dialog with focus on Cancel.
     ui.at(1000);
     ui.frame();
     if matches!(example.id, "date_picker" | "time_picker") {
@@ -286,6 +286,45 @@ fn prepare_capture(example: &Example, ui: &mut Harness<'_, Message>) {
         // operate() also lays out the overlay before traversing its focusables.
         ui.operate(&mut iced::advanced::widget::operation::focusable::unfocus::<()>());
     }
+}
+
+#[test]
+fn dialog_preview_reopens_with_cancel_focused_and_identical_pixels() {
+    use super::input::key;
+    use iced::keyboard::key::Named;
+
+    let example = examples::registry()
+        .into_iter()
+        .find(|e| e.id == "dialog")
+        .unwrap();
+    let mut state = State {
+        active: true,
+        ..Default::default()
+    };
+    let mut ui = Harness::new(
+        host(&example, &state),
+        example.size,
+        Theme::light().expressive(),
+    );
+    ui.at(0);
+    ui.frame();
+    ui.at(1000);
+    let open = ui.frame_at_scale(example.scale as f32);
+    ui.tap_key(key(Named::Enter));
+    assert_eq!(ui.messages, [Message::Dismiss]);
+    ui.messages.clear();
+
+    state.active = false;
+    ui.rebuild(host(&example, &state));
+    ui.at(1000);
+    ui.at(2000);
+    state.active = true;
+    ui.rebuild(host(&example, &state));
+    ui.at(2000);
+    ui.at(3500);
+    assert!(open == ui.frame_at_scale(example.scale as f32));
+    ui.tap_key(key(Named::Enter));
+    assert_eq!(ui.messages, [Message::Dismiss]);
 }
 
 #[test]

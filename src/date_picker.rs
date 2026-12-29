@@ -360,6 +360,16 @@ const MONTHS: [&str; 12] = [
     "November",
     "December",
 ];
+// Store inert actions in day buttons and native input submit handlers. Resolve
+// application messages only after a control actually publishes an action.
+#[derive(Clone)]
+enum Action<Message> {
+    Forward(Message),
+    Select(DateSelection),
+    Confirm(DateSelection),
+    Month(Date),
+}
+
 impl<'a, Message: Clone + 'a> From<DatePicker<'a, Message>> for Element<'a, Message> {
     fn from(mut picker: DatePicker<'a, Message>) -> Self {
         let widgets = picker.typography.widgets();
@@ -376,18 +386,14 @@ impl<'a, Message: Clone + 'a> From<DatePicker<'a, Message>> for Element<'a, Mess
             .then_some(picker.selection)
         };
         let has_confirm = picker.on_confirm.is_some();
-        let submit = confirmed.and_then(|value| {
-            picker
-                .on_confirm
-                .as_ref()
-                .or(if picker.input_mode {
-                    picker.on_select.as_ref()
-                } else {
-                    None
-                })
-                .map(|f| f(value))
-        });
-        let input_content: Option<Element<'a, Message>> = if picker.input_mode {
+        let submit = if has_confirm {
+            confirmed.map(Action::Confirm)
+        } else if picker.input_mode && picker.on_select.is_some() {
+            confirmed.map(Action::Select)
+        } else {
+            None
+        };
+        let input_content: Option<Element<'a, Action<Message>>> = if picker.input_mode {
             let range = matches!(picker.selection, DateSelection::Range { .. });
             let start_error = (!picker.input.is_empty())
                 .then(|| picker.parse_input(&picker.input).err())
@@ -410,7 +416,7 @@ impl<'a, Message: Clone + 'a> From<DatePicker<'a, Message>> for Element<'a, Mess
                 start = start.error(error);
             }
             if let Some(on_input) = picker.on_input.take() {
-                start = start.on_input(on_input);
+                start = start.on_input(move |value| Action::Forward(on_input(value)));
             }
             if let Some(message) = &submit {
                 start = start.on_submit(message.clone());
@@ -422,7 +428,7 @@ impl<'a, Message: Clone + 'a> From<DatePicker<'a, Message>> for Element<'a, Mess
                     end = end.error(error);
                 }
                 if let Some(on_input) = picker.on_end_input.take() {
-                    end = end.on_input(on_input);
+                    end = end.on_input(move |value| Action::Forward(on_input(value)));
                 }
                 if let Some(message) = &submit {
                     end = end.on_submit(message.clone());
@@ -467,6 +473,7 @@ impl<'a, Message: Clone + 'a> From<DatePicker<'a, Message>> for Element<'a, Mess
         };
         let step = if picker.years { 144 } else { 1 };
         let year_base = ((picker.month.year - 1) / 12) * 12 + 1;
+        let has_month = picker.on_month.is_some();
         let month_message = |months| {
             if picker.min > picker.max {
                 return None;
@@ -489,7 +496,7 @@ impl<'a, Message: Clone + 'a> From<DatePicker<'a, Message>> for Element<'a, Mess
                         && d.first_of_month() >= picker.min.first_of_month()
                 })
             };
-            date.and_then(|d| picker.on_month.as_ref().map(|f| f(d)))
+            date.filter(|_| has_month).map(Action::Month)
         };
         let label = if picker.years {
             format!("{}–{}", year_base, (year_base + 11).min(9999))
@@ -500,24 +507,25 @@ impl<'a, Message: Clone + 'a> From<DatePicker<'a, Message>> for Element<'a, Mess
                 picker.month.year
             )
         };
-        let month_label: Element<'a, Message> = if let Some(message) = picker.on_toggle_years {
-            widgets
-                .button(label)
-                .variant(ButtonVariant::Text)
-                .padding([8, 0])
-                .on_press(message)
-                .into()
-        } else {
-            widget::container(widgets.typography(label, TypeScale::TitleSmall))
-                .center_y(
-                    picker
-                        .typography
-                        .style(TypeScale::TitleSmall)
-                        .line_height
-                        .max(40.0),
-                )
-                .into()
-        };
+        let month_label: Element<'a, Action<Message>> =
+            if let Some(message) = picker.on_toggle_years {
+                widgets
+                    .button(label)
+                    .variant(ButtonVariant::Text)
+                    .padding([8, 0])
+                    .on_press(Action::Forward(message))
+                    .into()
+            } else {
+                widget::container(widgets.typography(label, TypeScale::TitleSmall))
+                    .center_y(
+                        picker
+                            .typography
+                            .style(TypeScale::TitleSmall)
+                            .line_height
+                            .max(40.0),
+                    )
+                    .into()
+            };
         let heading = widget::row![
             month_label,
             widget::space().width(Length::Fill),
@@ -552,7 +560,8 @@ impl<'a, Message: Clone + 'a> From<DatePicker<'a, Message>> for Element<'a, Mess
                                 && d.year <= picker.max.year
                         })
                         .map(|d| d.clamp(picker.min.first_of_month(), picker.max.first_of_month()))
-                        .and_then(|d| picker.on_month.as_ref().map(|f| f(d)));
+                        .filter(|_| has_month)
+                        .map(Action::Month);
                     if message.is_some() {
                         if year == picker.month.year {
                             active = enabled_count;
@@ -624,15 +633,10 @@ impl<'a, Message: Clone + 'a> From<DatePicker<'a, Message>> for Element<'a, Mess
                     let enabled = date >= picker.min
                         && date <= picker.max
                         && picker.enabled.as_ref().is_none_or(|f| f(date));
-                    let message = if enabled {
-                        picker
-                            .on_select
-                            .as_ref()
-                            .map(|f| f(picker.selection.select(date)))
-                    } else {
-                        None
-                    };
+                    let message = (enabled && picker.on_select.is_some())
+                        .then(|| Action::Select(picker.selection.select(date)));
                     if message.is_some() {
+                        dates.push(date);
                         if start.or(picker.today) == Some(date) {
                             active = enabled_count;
                         }
@@ -672,9 +676,6 @@ impl<'a, Message: Clone + 'a> From<DatePicker<'a, Message>> for Element<'a, Mess
                         )
                     })
                     .on_press_maybe(message);
-                    if enabled && picker.on_select.is_some() {
-                        dates.push(date);
-                    }
                     line = line.push(
                         widget::container(
                             widget::container(day)
@@ -720,10 +721,10 @@ impl<'a, Message: Clone + 'a> From<DatePicker<'a, Message>> for Element<'a, Mess
                 min: picker.min,
                 max: picker.max,
                 enabled: picker.enabled,
-                on_month: picker.on_month,
+                on_month: has_month.then_some(Action::Month),
             })
         };
-        let toggle: Option<Element<'a, Message>> = picker.on_toggle_input.map(|message| {
+        let toggle: Option<Element<'a, Action<Message>>> = picker.on_toggle_input.map(|message| {
             widgets
                 .tooltip(
                     crate::icon_button(Element::new(if picker.input_mode {
@@ -731,7 +732,7 @@ impl<'a, Message: Clone + 'a> From<DatePicker<'a, Message>> for Element<'a, Mess
                     } else {
                         crate::glyph::Glyph::Edit
                     }))
-                    .on_press(message),
+                    .on_press(Action::Forward(message)),
                     if picker.input_mode {
                         "Choose from calendar"
                     } else {
@@ -809,7 +810,7 @@ impl<'a, Message: Clone + 'a> From<DatePicker<'a, Message>> for Element<'a, Mess
                     widgets
                         .button("Cancel")
                         .variant(ButtonVariant::Text)
-                        .on_press(message),
+                        .on_press(Action::Forward(message)),
                 );
             }
             if has_confirm || picker.input_mode {
@@ -823,7 +824,7 @@ impl<'a, Message: Clone + 'a> From<DatePicker<'a, Message>> for Element<'a, Mess
             content = content.push(actions);
         }
         let body = widget::container(content).padding(if picker.compact { 16 } else { 24 });
-        let content: Element<'a, Message> = if let Some(header) = header {
+        let content: Element<'a, Action<Message>> = if let Some(header) = header {
             widget::column![header, crate::divider(), body].into()
         } else {
             body.into()
@@ -845,6 +846,18 @@ impl<'a, Message: Clone + 'a> From<DatePicker<'a, Message>> for Element<'a, Mess
                     ..Default::default()
                 }),
         )
+        .map(move |action| match action {
+            Action::Forward(message) => message,
+            Action::Select(selection) => {
+                picker.on_select.as_ref().expect("enabled selection")(selection)
+            }
+            Action::Confirm(selection) => {
+                picker.on_confirm.as_ref().expect("enabled confirmation")(selection)
+            }
+            Action::Month(date) => {
+                picker.on_month.as_ref().expect("enabled month navigation")(date)
+            }
+        })
     }
 }
 /// ISO input retains incomplete text in application state. Parse with `Date::from_str`
@@ -856,53 +869,6 @@ pub fn date_input<'a, Message: Clone + 'a>(label: &str, value: &str) -> TextFiel
         field.error(InvalidDate.to_string())
     } else {
         field
-    }
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn leap_year_centuries_and_month_clamping() {
-        assert!(Date::new(1900, 2, 29).is_err());
-        assert!(Date::new(2000, 2, 29).is_ok());
-        assert_eq!(
-            Date::new(2024, 1, 31).unwrap().add_months(1),
-            Some(Date::new(2024, 2, 29).unwrap())
-        );
-        assert!(Date::MIN.add_days(-1).is_none());
-        assert!(Date::MAX.add_months(1).is_none());
-    }
-    #[test]
-    fn strict_input_and_known_weekdays() {
-        assert_eq!("2026-09-13".parse::<Date>().unwrap().weekday(), 0);
-        for invalid in ["2026-9-13", "2026-02-30", "0000-01-01", "2026-0é-1", ""] {
-            assert!(invalid.parse::<Date>().is_err());
-        }
-    }
-    #[test]
-    fn range_selection_orders_and_restarts() {
-        let a = Date::new(2026, 9, 20).unwrap();
-        let b = Date::new(2026, 9, 10).unwrap();
-        let range = DateSelection::Range {
-            start: None,
-            end: None,
-        }
-        .select(a)
-        .select(b);
-        assert_eq!(
-            range,
-            DateSelection::Range {
-                start: Some(b),
-                end: Some(a)
-            }
-        );
-        assert_eq!(
-            range.select(a),
-            DateSelection::Range {
-                start: Some(a),
-                end: None
-            }
-        );
     }
 }
 
@@ -990,4 +956,52 @@ pub fn docked_date_picker<'a, Message: Clone + 'a>(
     popup.map(|event| match event {
         PopupEvent::Keep(message) | PopupEvent::Select(message, _) => message,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn leap_year_centuries_and_month_clamping() {
+        assert!(Date::new(1900, 2, 29).is_err());
+        assert!(Date::new(2000, 2, 29).is_ok());
+        assert_eq!(
+            Date::new(2024, 1, 31).unwrap().add_months(1),
+            Some(Date::new(2024, 2, 29).unwrap())
+        );
+        assert!(Date::MIN.add_days(-1).is_none());
+        assert!(Date::MAX.add_months(1).is_none());
+    }
+    #[test]
+    fn strict_input_and_known_weekdays() {
+        assert_eq!("2026-09-13".parse::<Date>().unwrap().weekday(), 0);
+        for invalid in ["2026-9-13", "2026-02-30", "0000-01-01", "2026-0é-1", ""] {
+            assert!(invalid.parse::<Date>().is_err());
+        }
+    }
+    #[test]
+    fn range_selection_orders_and_restarts() {
+        let a = Date::new(2026, 9, 20).unwrap();
+        let b = Date::new(2026, 9, 10).unwrap();
+        let range = DateSelection::Range {
+            start: None,
+            end: None,
+        }
+        .select(a)
+        .select(b);
+        assert_eq!(
+            range,
+            DateSelection::Range {
+                start: Some(b),
+                end: Some(a)
+            }
+        );
+        assert_eq!(
+            range.select(a),
+            DateSelection::Range {
+                start: Some(a),
+                end: None
+            }
+        );
+    }
 }

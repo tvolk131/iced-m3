@@ -14,7 +14,7 @@ pub(super) struct Calendar<'a, Message> {
     pub min: Date,
     pub max: Date,
     pub enabled: Option<Box<dyn Fn(Date) -> bool + 'a>>,
-    pub on_month: Option<Box<dyn Fn(Date) -> Message + 'a>>,
+    pub on_month: Option<fn(Date) -> Message>,
 }
 #[derive(Default)]
 struct State {

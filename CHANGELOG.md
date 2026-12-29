@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Arrow keys now visit each slider stop in both directions, including a short
+  last interval. Clicking to either side of overlapping range handles opens
+  the range in that direction. Value labels keep their tips at large text sizes.
+- Preserve themed button height when choosing a variant, including an explicit
+  default variant.
+- Defer message creation for dates, tabs, navigation, segmented buttons and
+  search clearing until activation. Multiple-selection segments copy the
+  selection only when it changes.
+- Actionable snackbars now persist by default. With `.on_dismiss(...)` they
+  include a close button. Use `.duration(Duration::from_secs(4))` to opt back
+  into a four-second timeout. Keyboard focus on the action pauses the countdown
+  in the active window.
+- Basic dialogs now focus their first enabled control on opening. Use
+  `.initial_focus(index)` to choose a different control.
 - Add theme-owned typography and rounded shape schemes without changing the
   existing baseline recipes. `Theme::widgets()` explicitly applies an owned
   typography snapshot to built-in labels/editors, including composed picker and

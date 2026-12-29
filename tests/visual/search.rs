@@ -517,3 +517,20 @@ fn visual_references_range_slider() {
         }
     }
 }
+
+#[test]
+fn clicks_on_either_side_of_coincident_handles_open_the_range_before_release() {
+    for (x, expected) in [(80.0, (20.0, 50.0)), (200.0, (50.0, 80.0))] {
+        let mut ui = make_ui(
+            range((50.0, 50.0), true, 10.0),
+            Size::new(280.0, 110.0),
+            Theme::light(),
+        );
+        ui.move_to((x, 68.0));
+        ui.down();
+        assert_eq!(ui.messages, [Message::Range(expected)]);
+        ui.rebuild(range(expected, true, 10.0));
+        ui.up();
+        assert_eq!(ui.messages, [Message::Range(expected), Message::Release]);
+    }
+}

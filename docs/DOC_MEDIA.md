@@ -76,6 +76,9 @@ messages; the slider drag checks snapping, both endpoints of the demonstrated
 movement, one commit per release, and outside-click focus clearing. Menus,
 selects, tabs, chips, navigation, and pickers assert their selection/action
 messages. Picker captures check that OK and Cancel remain visible.
+The dialog example explicitly focuses Cancel on opening and reopening so the
+editor's blinking caret stays out of the loop. A regression test checks Enter
+activates Cancel both times and compares the settled frames.
 The fixed-query search preview clears input focus before capture, excluding iced's
 native wall-clock caret timer while retaining the real expansion animation. A
 regression test checks that its settled frames remain identical across blink intervals.

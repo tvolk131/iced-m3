@@ -120,11 +120,16 @@ fn modal_tab_is_trapped_and_escape_restores_invoker() {
     ui.rebuild(fixture(true));
     ui.at(0);
     ui.at(500);
-    for _ in 0..3 {
-        press(&mut ui, Named::Tab);
-    }
+    // Initial focus is on Cancel. Tab reaches Save and wraps to Cancel.
+    press(&mut ui, Named::Tab);
     activate(&mut ui);
-    assert_eq!(ui.messages, [Message::Close]);
+    press(&mut ui, Named::Tab);
+    activate(&mut ui);
+    press(&mut ui, Named::Escape);
+    assert_eq!(
+        ui.messages,
+        [Message::Action(2), Message::Close, Message::Close]
+    );
     ui.messages.clear();
     ui.rebuild(fixture(false));
     ui.at(500);

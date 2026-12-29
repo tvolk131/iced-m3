@@ -82,15 +82,17 @@ parallel the single-value slider.
 Values are ordered, clamped and snapped from the domain minimum. Both endpoints
 remain reachable even when the step does not divide the domain evenly. Invalid
 domains are inert; nonfinite and reversed input values are normalized. Closest
-handle selection is based on pointer distance. Handles meet without crossing;
-when exactly coincident, the first meaningful drag direction chooses which handle
-to separate. Dense ticks are omitted when they cannot be visually separated.
+handle selection is based on pointer distance. Handles meet without crossing.
+When they overlap, clicking to the left moves the lower handle and clicking to
+the right moves the upper handle. A press directly on both handles waits for
+the first meaningful drag direction. Each handle has its own Tab stop and
+uses the [slider keys](VALUES.md#sliders). Dense ticks are omitted when they
+cannot be visually separated.
 
-Labeled sliders reserve 32px above the track and show only the active handle's
-value, avoiding overlapping bubbles. Hover and held feedback use `motion.short`
-(150ms), preserve the active handle across rebuilds, and settle without ongoing
-animation frames. Vertical layout, keyboard operation, minimum separation and
-the newer Expressive handle shape are outside this baseline milestone.
+Labeled sliders reserve 32px at the default type scale and extra space for
+taller labels. Hover shows the nearest value. Focus and dragging show both
+values, separating the bubbles when necessary. The active handle survives
+view rebuilds.
 
 ## Gallery and validation
 

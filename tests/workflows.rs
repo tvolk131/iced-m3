@@ -264,6 +264,7 @@ fn notice_with_blur_policy(id: u64, pause: bool) -> Element<'static, Message> {
         Some(
             snackbar("Saved")
                 .id(id)
+                .duration(Duration::from_secs(4))
                 .pause_on_window_blur(pause)
                 .on_dismiss(Message::Dismiss)
                 .action("Undo", Message::Action),

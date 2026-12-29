@@ -97,19 +97,36 @@ impl<'a, Message> Slider<'a, Message> {
         key: iced::keyboard::key::Named,
     ) -> Option<f32> {
         use iced::keyboard::key::Named;
-        let span = *self.range.end() as f64 - *self.range.start() as f64;
-        let step = self.step.map(f64::from).unwrap_or(span / 100.0);
-        let value = self.value_at(self.fraction(value)) as f64;
-        let next = match key {
-            Named::ArrowLeft | Named::ArrowDown => value - step,
-            Named::ArrowRight | Named::ArrowUp => value + step,
-            Named::PageDown => value - 10.0 * step,
-            Named::PageUp => value + 10.0 * step,
-            Named::Home => *self.range.start() as f64,
-            Named::End => *self.range.end() as f64,
+        let delta = match key {
+            Named::ArrowLeft | Named::ArrowDown => -1.0,
+            Named::ArrowRight | Named::ArrowUp => 1.0,
+            Named::PageDown => -10.0,
+            Named::PageUp => 10.0,
+            Named::Home => return Some(*self.range.start()),
+            Named::End => return Some(*self.range.end()),
             _ => return None,
         };
-        Some(self.value_at(((next - *self.range.start() as f64) / span) as f32))
+        let min = f64::from(*self.range.start());
+        let max = f64::from(*self.range.end());
+        let span = max - min;
+        let value = f64::from(self.value_at(self.fraction(value)));
+        let Some(step) = self.step.map(f64::from) else {
+            return Some(self.value_at(((value - min) / span + delta / 100.0) as f32));
+        };
+
+        // The maximum is an extra stop after a short final interval. Compare
+        // in f32 so a rounded endpoint (e.g. 3 * 0.1) isn't counted twice.
+        let index = if value == max {
+            let last = (span / step).floor();
+            if (min + last * step) as f32 == *self.range.end() {
+                last
+            } else {
+                last + 1.0
+            }
+        } else {
+            ((value - min) / step).round()
+        };
+        Some((min + (index + delta) * step).clamp(min, max) as f32)
     }
     pub(crate) fn fraction(&self, value: f32) -> f32 {
         if !self.valid() || value.is_nan() {
@@ -261,9 +278,13 @@ pub(crate) fn draw_value_label<Message>(
     // neither text nor geometry changes during the scale transition.
     let r = height / 2.0;
     let center = (pointer - left).clamp(width.min(20.0) / 2.0, width - width.min(20.0) / 2.0);
+    let viewport_height = height + 6.0;
+    let pointer_y = height - 4.2;
     let svg = format!(
-        "<svg xmlns='http://www.w3.org/2000/svg' width='{width}' height='34'><path d='M {center} 13.9005 L {} 23.8 L {center} 33.6995 L {} 23.8 Z'/><rect width='{width}' height='{height}' rx='{r}'/></svg>",
+        "<svg xmlns='http://www.w3.org/2000/svg' width='{width}' height='{viewport_height}'><path d='M {center} {} L {} {pointer_y} L {center} {} L {} {pointer_y} Z'/><rect width='{width}' height='{height}' rx='{r}'/></svg>",
+        pointer_y - 9.8995,
         center + 9.8995,
+        pointer_y + 9.8995,
         center - 9.8995
     );
     renderer.with_transformation(transform, |renderer| {
@@ -274,7 +295,7 @@ pub(crate) fn draw_value_label<Message>(
                 rotation: iced::Radians(0.0),
                 opacity: 1.0,
             },
-            Rectangle::new(Point::new(left, top), Size::new(width, 34.0)),
+            Rectangle::new(Point::new(left, top), Size::new(width, viewport_height)),
             clip,
         );
         let text_clip = Rectangle::new(

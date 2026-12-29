@@ -606,3 +606,65 @@ fn visual_references_progress() {
         }
     }
 }
+
+#[test]
+fn stepped_sliders_visit_each_stop_in_both_directions() {
+    use super::input::key;
+    use iced::keyboard::key::Named;
+
+    for (step, stops) in [
+        (3., &[0., 3., 6., 9., 10.][..]),
+        (0.75, &[-1., -0.25, 0.5, 0.75]),
+        (4., &[1., 2.]),
+        (0.1, &[0., 0.1, 0.2, 0.3]),
+    ] {
+        let min = stops[0];
+        let max = *stops.last().unwrap();
+        for range in [false, true] {
+            let view = |value| -> Element<'static, f32> {
+                if range {
+                    crate::focus::scope(
+                        crate::range_slider(min..=max, (min, value))
+                            .step(step)
+                            .on_change(|(_, upper)| upper),
+                    )
+                } else {
+                    crate::focus::scope(slider(min..=max, value).step(step).on_change(|v| v))
+                }
+            };
+            let mut ui = Harness::new(view(min), Size::new(240., 48.), Theme::light());
+            ui.tap_key(key(Named::Tab));
+            if range {
+                ui.tap_key(key(Named::Tab));
+            }
+            let forward = stops.iter().skip(1).map(|&v| (Named::ArrowRight, v));
+            let backward = stops.iter().rev().skip(1).map(|&v| (Named::ArrowLeft, v));
+            for (direction, expected) in forward.chain(backward) {
+                ui.tap_key(key(direction));
+                assert_eq!(ui.messages.len(), 1, "{direction:?} {stops:?}");
+                assert!(
+                    (ui.messages[0] - expected).abs() < 1e-6,
+                    "{direction:?} {stops:?} got {:?}, expected {expected}",
+                    ui.messages
+                );
+                let value = ui.messages.pop().unwrap();
+                ui.rebuild(view(value));
+            }
+        }
+    }
+}
+
+#[test]
+fn paging_counts_the_partial_interval_as_one_stop() {
+    use super::input::key;
+    use iced::keyboard::key::Named;
+
+    let view = |v| crate::focus::scope(slider(1.0..=35.0, v).step(3.0).on_change(|v| v));
+    let mut ui = Harness::new(view(35.), Size::new(240., 48.), Theme::light());
+    ui.tap_key(key(Named::Tab));
+    ui.tap_key(key(Named::PageDown));
+    assert_eq!(ui.messages, [7.]);
+    ui.rebuild(view(7.));
+    ui.tap_key(key(Named::PageUp));
+    assert_eq!(ui.messages, [7., 35.]);
+}

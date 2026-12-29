@@ -24,7 +24,7 @@ pub struct Search<'a, Message> {
     open: bool,
     on_open: Option<Message>,
     on_close: Option<Message>,
-    on_input: Option<Box<dyn Fn(String) -> Message + 'a>>,
+    on_input: Option<Rc<dyn Fn(String) -> Message + 'a>>,
     on_submit: Option<Message>,
     width: Length,
     height: f32,
@@ -72,7 +72,7 @@ impl<'a, Message: 'a> Search<'a, Message> {
         self
     }
     pub fn on_input(mut self, callback: impl Fn(String) -> Message + 'a) -> Self {
-        self.on_input = Some(Box::new(callback));
+        self.on_input = Some(Rc::new(callback));
         self
     }
     pub fn on_submit(mut self, message: Message) -> Self {
@@ -132,19 +132,14 @@ impl<'a, Message: Clone + 'a> From<Search<'a, Message>> for Element<'a, Message>
             )
         })
         .on_press_maybe(search.on_open);
-        let action = |glyph, message| {
+        let action = |glyph| {
             Button::new(Element::new(glyph))
                 .variant(ButtonVariant::Text)
                 .width(40)
                 .height(40)
                 .padding(8)
                 .palette(|t| (Color::TRANSPARENT, t.colors.on_surface))
-                .on_press_maybe(message)
         };
-        let clear = search
-            .on_input
-            .as_ref()
-            .map(|callback| callback(String::new()));
         let mut input = widget::text_input(&search.placeholder, &search.value)
             .id(input_id.clone())
             .font(search.typography.style(TypeScale::BodyLarge).font)
@@ -167,20 +162,27 @@ impl<'a, Message: Clone + 'a> From<Search<'a, Message>> for Element<'a, Message>
                 value: t.colors.on_surface,
                 selection: t.colors.secondary_container,
             });
-        if let Some(callback) = search.on_input {
-            input = input.on_input(callback);
+        if let Some(callback) = search.on_input.clone() {
+            input = input.on_input(move |value| callback(value));
         }
-        let mut header = widget::row![action(Glyph::Back, search.on_close.clone()), input]
-            .spacing(8)
-            .align_y(Alignment::Center)
-            .height(56)
-            .padding([0, 8]);
+        let mut header = widget::row![
+            action(Glyph::Back).on_press_maybe(search.on_close.clone()),
+            input
+        ]
+        .spacing(8)
+        .align_y(Alignment::Center)
+        .height(56)
+        .padding([0, 8]);
         // A stable trailing slot preserves the input's tree and width while clearing.
         header = header.push(if empty {
             widget::space().width(40).height(40).into()
         } else {
             crate::staged::part(
-                action(Glyph::Close, clear),
+                action(Glyph::Close).on_press_with_maybe(
+                    search
+                        .on_input
+                        .map(|callback| move || callback(String::new())),
+                ),
                 crate::staged::Part::SearchClear,
             )
         });

@@ -4,6 +4,7 @@ mod beta4_contracts;
 mod completion;
 mod compositing_probe;
 mod composition_foundations;
+mod deferred_callbacks;
 mod desktop;
 mod desktop_completion;
 mod desktop_fidelity;
@@ -847,6 +848,7 @@ fn visual_references_overlays() {
                 Some(
                     snackbar("Workspace duplicated. Changes are saved for this session.")
                         .action("Undo", Message::Action)
+                        .duration(std::time::Duration::from_secs(4))
                         .on_dismiss(Message::Dismiss),
                 ),
             ),

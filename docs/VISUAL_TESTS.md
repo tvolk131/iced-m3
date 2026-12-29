@@ -1,7 +1,7 @@
 # Visual regression tests
 
 Every current component family has reference-image coverage. The suite stores
-3,047 PNGs across component states, timed animation frames and gallery
+3,053 PNGs across component states, timed animation frames and gallery
 compositions. These complement the ordinary interaction tests. A passing
 comparison means the rendered pixels match the reviewed reference; it does not
 establish complete Material 3 compliance. This guide owns the current reference
@@ -141,7 +141,10 @@ Run `cargo test --lib interruption_contracts`; use `ICED_TEST_BACKEND=wgpu`
 with the default features for the same assertions on an available GPU.
 
 The `snackbar_timing` tests use the same clock and runtime to check unfocused
-expiry, opt-in blur pauses, hover, policy changes and retained/new notices.
+expiry, opt-in blur pauses, hover, keyboard focus, policy changes and retained
+notices. Light and dark frames cover the Undo and close focus rings. Slider
+frames at 150% and 200% type scale complement checks for filled label tips
+on single and range sliders.
 Modal tests cover each host and nesting combination, including closing while
 unfocused and opening at the timeout deadline: cancellation must not silently
 consume a dismissal message. Run `cargo test --lib snackbar_timing`.

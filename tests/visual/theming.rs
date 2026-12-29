@@ -790,3 +790,87 @@ fn theme_shape_roles_change_corners_while_explicit_radii_remain_explicit() {
     let mut themed = ui(fixed(), square);
     assert!(baseline.frame() == themed.frame());
 }
+
+#[test]
+fn button_variants_preserve_themed_label_and_explicit_padding() {
+    use crate::{ButtonSize, ButtonVariant};
+    let mut theme = Theme::light().reduced_motion(true);
+    theme.typography[TypeScale::LabelLarge].line_height = 32.;
+    let widgets = theme.widgets();
+    let button = || widgets.button("Apply").on_press(());
+    let render = |button| ui(button, theme.clone()).frame();
+    assert!(render(button()) == render(button().variant(ButtonVariant::Filled)));
+    for variant in [
+        ButtonVariant::Filled,
+        ButtonVariant::Outlined,
+        ButtonVariant::Text,
+    ] {
+        let horizontal = if variant == ButtonVariant::Text {
+            12
+        } else {
+            24
+        };
+        assert!(
+            render(button().variant(variant))
+                == render(button().variant(variant).padding([4, horizontal]))
+        );
+        assert!(
+            render(button().variant(variant).padding([13, 7]))
+                == render(button().padding([13, 7]).variant(variant))
+        );
+        assert!(
+            render(button().variant(variant).size(ButtonSize::Medium))
+                == render(button().size(ButtonSize::Medium).variant(variant))
+        );
+    }
+}
+
+fn focused_slider(scale: f32, single: Option<f32>) -> Harness<'static, ()> {
+    let mut theme = Theme::light().reduced_motion(true);
+    theme.typography = theme.typography.scaled(scale);
+    let w = theme.widgets();
+    let slider: Element<'_, ()> = match single {
+        Some(value) => w
+            .slider(0.0..=100., value)
+            .labeled(true)
+            .on_change(|_| ())
+            .into(),
+        None => w
+            .range_slider(0.0..=100., (0., 100.))
+            .labeled(true)
+            .on_change(|_| ())
+            .into(),
+    };
+    let mut ui = Harness::new(crate::focus::scope(slider), Size::new(240., 104.), theme);
+    ui.frame();
+    ui.tap_key(key(Named::Tab));
+    ui.at(0);
+    ui.at(300);
+    ui
+}
+
+#[test]
+fn scaled_slider_labels_keep_a_filled_capsule_and_pointed_tip_at_each_end() {
+    for scale in [1.0, 1.5, 2.0] {
+        let track_y = 56 + ((scale - 1.) * 16.) as u32;
+        let range = focused_slider(scale, None).frame();
+        for (value, x) in [(0., 24), (100., 216)] {
+            let single = focused_slider(scale, Some(value)).frame();
+            for frame in [&range, &single] {
+                let primary = pixel(frame, x, track_y);
+                let bottom = track_y - 20;
+                assert_eq!(pixel(frame, x, bottom - 2), primary, "capsule at {scale}x");
+                assert_eq!(pixel(frame, x, bottom + 3), primary, "tip at {scale}x");
+                assert_ne!(pixel(frame, x + 6, bottom + 3), primary);
+                assert_ne!(pixel(frame, x, bottom + 7), primary);
+            }
+        }
+    }
+}
+
+#[test]
+#[ignore = "reference suite; run with --ignored"]
+fn visual_references_scaled_slider_labels() {
+    focused_slider(1.5, Some(100.)).capture("slider/light/label-150-percent");
+    focused_slider(2., None).capture("range-slider/light/labels-200-percent");
+}
