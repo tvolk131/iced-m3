@@ -1,23 +1,24 @@
 # Release process
 
-The current desktop beta candidate is **`iced-m3` 0.1.0-beta.6**, imported as `iced_m3`.
-The repository is [tvolk131/iced-m3](https://github.com/tvolk131/iced-m3), on `master`.
-The manifest permits the crates.io registry. CI verifies publication using a
-dry run; uploads and release tagging are explicit maintainer actions.
+The latest published desktop beta is [`iced-m3` 0.1.0-beta.6](https://crates.io/crates/iced-m3/0.1.0-beta.6).
+The [master branch](https://github.com/tvolk131/iced-m3) has [unreleased changes](../CHANGELOG.md#unreleased)
+and can still carry the last published version in its manifests. Choose a new
+version in a release PR. CI runs a publication dry run. Uploading and tagging
+require explicit maintainer authorization.
 
 See the [release notes and compatibility policy](../CHANGELOG.md),
 [support boundaries](LIMITATIONS.md), [validation record](VALIDATION.md), and
 [beta.5 validation](VALIDATION.md#rendering-performance-and-wave-defaults--2026-10-09).
-No new component family is required for this desktop beta. Native accessibility,
-localization and remaining renderer/fidelity work remain documented limitations.
+Review the [current coverage and gaps](COMPONENTS.md) for the release notes.
 
 ## Prepare a release PR
 
-1. Open a PR with the desired version, changelog/release date, the library and
-   consumer lockfiles, README installation example, getting-started guide, and
-   documentation URL updated consistently. Keep `xtask/Cargo.lock` current if tooling dependencies
-   change; the unpublished tool has no release version to bump. Generated
-   documentation images are **not committed**.
+1. Update both package versions and the exact companion dependency. Refresh
+   the library and consumer lockfiles, changelog, release date, README install
+   example, getting-started guide and versioned documentation links. Review
+   the source-only notes in the embedded guides. Update `xtask/Cargo.lock` if
+   tooling dependencies change. The unpublished tool keeps its version.
+   Commit all intended source files. Leave generated media out of Git.
 2. Review the `component-documentation` CI artifact, including motion/variants.
    CI generates images twice, checks exact asset membership and freshness,
    compiles the shown snippets, verifies the actual `.crate` documentation, and
@@ -59,9 +60,11 @@ cargo xtask check-package --source target/doc-media/stage --require-doc-media
 The command refuses a dirty checkout, another branch, or a commit different
 from local `origin/master`. It does not fetch Git refs or attest GitHub status;
 verify the fresh remote state and CI yourself. See [tool prerequisites](DOC_MEDIA.md).
-It renders the component examples, assembles `target/doc-media/stage`, packages
-it, verifies generated docs and doctests from the **extracted archive**, and
-runs `cargo publish --dry-run`. Nothing is uploaded.
+The staging step copies tracked package sources for both crates and adds
+freshly rendered media. A direct `cargo package` in a working copy can also
+include local files matched by manifest globs. Use the stage for the archive
+check. These commands verify docs and doctests from the **extracted archive**
+and run `cargo publish --dry-run`. Nothing is uploaded.
 
 Review `target/doc/iced_m3/guide/components/index.html` and
 `target/doc-media/release.json` (source commit, input hashes and archive checksum).
@@ -72,9 +75,8 @@ native accessibility, IME or platform scaling.
 
 ## Hosted documentation
 
-The API destination for this beta is
-[docs.rs/iced-m3/0.1.0-beta.6](https://docs.rs/iced-m3/0.1.0-beta.6/iced_m3/).
-It becomes available only after publication and a successful docs.rs build.
+Use a versioned URL like [the beta.6 API](https://docs.rs/iced-m3/0.1.0-beta.6/iced_m3/).
+Check the new version after publication and a successful docs.rs build.
 The metadata uses `x86_64-unknown-linux-gnu` and disables default features to
 document the public API without the optional GPU backend, and enables
 `material-symbols` to document the optional icon integration. Linux CI checks
@@ -99,7 +101,7 @@ cargo publish --manifest-path target/doc-media/stage/Cargo.toml --locked --regis
 
 Verify the registry version, its archived source revision, an independent
 application using the registry dependency, and the hosted documentation. Then
-create the matching `v0.1.0-beta.6` Git tag and GitHub prerelease from that exact
+create the matching `v<version>` Git tag and GitHub prerelease from that exact
 commit. Keep later documentation changes separate from the released source.
 
 ## References

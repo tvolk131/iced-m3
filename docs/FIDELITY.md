@@ -2,7 +2,9 @@
 
 ## December 29, 2026 update
 
-The [modernization checklist](MODERNIZATION.md) records sources and progress.
+See the [current component comparison](COMPONENTS.md) for guidance links,
+desktop adaptations and gaps across the catalog. The [modernization checklist](MODERNIZATION.md)
+records implementation and validation.
 The following changes supersede the September findings below.
 
 - [Button groups](https://m3.material.io/components/button-groups/specs) use
@@ -120,6 +122,9 @@ check that pressing a checkbox or radio does not erase its hover circle.
 Follow-up 2026-09-14: [desktop variants](DESKTOP_VARIANTS.md) adds adorned fields, filled/outlined dropdowns, clock/numeric switching, card states, lowered FABs and buffered/multicolor progress.
 
 ## Catalog review matrix
+
+This table records the September baseline. See [the December review](COMPONENTS.md)
+for the current status of each family.
 
 This table distinguishes source comparisons from known adaptations. Existing
 reference groups cover every family; the added `fidelity-*` groups concentrate on

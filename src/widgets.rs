@@ -1,4 +1,4 @@
-//! Explicit theme-bound construction for built-in component typography.
+//! Construct components with shared typography, layout and interaction targets.
 use crate::{
     AppBar, Button, Checkbox, Chip, Date, DatePicker, DateSelection, Element, Fab, FabMenuItem,
     FullScreenDialog, ListItem, Menu, MenuItem, NavigationBar, NavigationItem, NavigationRail,
@@ -23,8 +23,9 @@ pub enum Recipe {
     Expressive,
 }
 
-/// An owned typography snapshot for constructing a view. Obtain it from
-/// [`Theme::widgets`], and recreate it when the application's theme changes.
+/// A view factory with an owned typography snapshot, a [`Recipe`] and a
+/// [`crate::TargetSize`]. [`Theme::widgets`] starts with baseline layouts
+/// and compact targets. Recreate it when the application's typography changes.
 /// Custom child widgets keep their own typography. Colors and shape roles still
 /// resolve from the theme passed to iced at drawing time.
 #[derive(Debug, Clone, Default)]
@@ -46,14 +47,14 @@ impl Theme {
 impl Widgets {
     /// Choose the layout for sliders, fields, selects, selectable chips,
     /// extended FABs, FAB menus, split buttons, custom toolbars, app bars,
-    /// navigation, list rows, search and vertical menus.
+    /// navigation, list rows, search, vertical menus and dial or numeric time pickers.
     /// An explicit choice on a component takes precedence.
     pub fn recipe(mut self, recipe: Recipe) -> Self {
         self.recipe = recipe;
         self
     }
-    /// Reserve interaction space on buttons, icon buttons, chips and FABs
-    /// constructed by this factory. Individual builders can override it.
+    /// Reserve interaction space on buttons, icon buttons, chips, FABs and
+    /// Expressive split buttons. Individual builders can override it.
     pub fn target_size(mut self, size: crate::TargetSize) -> Self {
         self.target_size = size;
         self

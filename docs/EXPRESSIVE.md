@@ -3,7 +3,8 @@
 Material 3 design guidance is the target. Official platform implementations supply
 pinned numerical references where the guidance does not specify the algorithm.
 The sections below describe the supported recipes, opt-ins and desktop
-adaptations. Some Expressive variants remain open.
+adaptations in this source revision. For [beta.6](https://docs.rs/iced-m3/0.1.0-beta.6/iced_m3/),
+`Theme::expressive()` is available. The separate `Recipe` setting came later.
 
 ## Theme defaults and component choices
 
@@ -300,10 +301,11 @@ progress indicators still use their dedicated timing, so they are not included a
 spring comparisons.
 
 Theme-owned typography/shape schemes are available through the
-[theming guide](THEMING.md); Expressive opt-in preserves their overrides.
-See [navigation and structured content](NAVIGATION.md) for adaptive bars,
+[theming guide](https://github.com/tvolk131/iced-m3/blob/master/docs/THEMING.md).
+Expressive opt-in preserves their overrides.
+See [navigation and structured content](https://github.com/tvolk131/iced-m3/blob/master/docs/NAVIGATION.md) for adaptive bars,
 rails, segmented lists, vertical menus and the limits of the current motion.
-[Contained search](SEARCH.md#contained-search) also supports a global app bar.
+[Contained search](https://github.com/tvolk131/iced-m3/blob/master/docs/SEARCH.md#contained-search) also supports a global app bar.
 The existing general accessibility, locale and renderer boundaries still apply.
 
 ## Reference profile

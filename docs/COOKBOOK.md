@@ -1,15 +1,17 @@
 # Component cookbook
 
 Recipes for application-owned values, messages, and composed Material controls.
-Every Rust example on this page is compiled by `cargo test --doc`; the page is
-also included under `guide::cookbook` in the generated API documentation.
+`cargo test --doc` compiles these recipes against this source revision.
+For the published crate, use the [beta.6 cookbook](https://docs.rs/iced-m3/0.1.0-beta.6/iced_m3/guide/cookbook/).
 
 - [Value controls and progress](#value-controls-and-progress)
+- [Centered and range sliders](#centered-and-range-sliders)
 - [Scroll fields and time entry](#scroll-fields-and-time-entry)
 - [Editing a form](#editing-a-form)
 - [Sheets and primary actions](#sheets-and-primary-actions)
+- [Expressive workspace actions](#expressive-workspace-actions)
 - [Navigation and lists](#navigation-and-list-composition)
-- [Dialogs](#a-dialog-with-actions)
+- [Dialogs](#a-settings-dialog-with-fixed-actions)
 - [Typography and checkboxes](#typography-and-checkbox-states)
 - [Menus, choices and hints](#menus-choices-and-hints)
 - [Snackbar feedback](#snackbar-feedback)
@@ -449,7 +451,8 @@ text fields apply that override to their value, label and supporting text.
 
 `TypeScale` provides Large, Medium and Small roles for Display, Headline, Title,
 Body and Label. The original `Display`, `Headline`, `Title`, `Body`, `Label` and
-`Supporting` names remain aliases. See the full scale and visual comparison (`docs/MATERIAL_AUDIT.md` in the source checkout).
+`Supporting` names remain aliases. See [theming](https://github.com/tvolk131/iced-m3/blob/master/docs/THEMING.md#typography-and-surfaces)
+for the full scale and how to customize it.
 M3 tracking values are available through `TypeScale::tracking()`, but iced 0.14
 cannot apply letter spacing through its native text/input APIs.
 

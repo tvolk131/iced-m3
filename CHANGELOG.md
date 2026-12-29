@@ -17,9 +17,8 @@
 - Add contained search and `search_app_bar` with independent actions. Add
   `segmented_list` and grouped vertical menus with standard and vibrant
   palettes. Use `.multi_select(true)` to keep menus open across choices.
-- Add `FabSize::Medium` for 80px FABs. **Compatibility** — exhaustive matches
-  on `FabSize` need a new arm. Expressive extended actions support 56, 80 and
-  96px heights. Use `.accent(true)` for solid accent fills.
+- Add `FabSize::Medium` for 80px FABs. Expressive extended actions support
+  56, 80 and 96px heights. Use `.accent(true)` for solid accent fills.
 - Add `SplitButton` with separately enabled actions and a rotating menu arrow,
   `FabMenu` with a pinned close button and scrolling actions, and
   `action_toolbar` with automatic overflow. The original constructors keep
@@ -80,6 +79,31 @@
   the drawing theme. Retain native editor state and remeasure app-bar titles
   when their font changes. Add an interactive `theming` example and contracts
   for defaults, propagation, layout, retained state and shape/shadow agreement.
+
+### Upgrading from beta.6
+
+These changes are in the source checkout. The [published beta.6 API](https://docs.rs/iced-m3/0.1.0-beta.6/iced_m3/)
+remains available with `iced-m3 = "=0.1.0-beta.6"`.
+
+- **Breaking change** — add a `FabSize::Medium` arm to exhaustive matches.
+  Use `size.icon_size()` to size artwork automatically. The existing
+  `Small`, `Regular` and `Large` sizes keep their dimensions.
+- **Interaction** — check the first enabled control in each basic dialog
+  and set `.initial_focus(index)` if needed. For an actionable snackbar,
+  supply `.on_dismiss(...)` for a close button or set a timeout explicitly
+  with `.duration(Duration::from_secs(4))`. Keep message factories free of
+  setup work. The callbacks listed above now run on activation.
+- **Appearance** — use `.expanded_ratio(0.15)` on connected button groups
+  and `.scrolled_shadow(true)` on app bars to retain the previous effects.
+  [Component recipes, interaction targets and theme typography](docs/THEMING.md)
+  are opt-in. `Theme::expressive()` still controls motion and action shapes.
+- **Dependencies** — beta.6 pins iced to `=0.14.0`. The source checkout
+  accepts compatible 0.14.x versions. Rust 1.88 remains the minimum.
+  The optional Material Symbols companion still uses an exact version match.
+
+See the [component comparison](docs/COMPONENTS.md) for coverage and the
+[getting started guide](docs/GETTING_STARTED.md#source-installation) to try
+the new layouts before release.
 
 ## 0.1.0-beta.6 — 2026-10-28
 
@@ -322,10 +346,10 @@ This release does not claim complete Material 3 conformance or a stable 1.0 API.
 - **After beta:** compatible fixes stay within a `0.x` minor series. Breaking
   public API changes advance the minor version while the crate remains below
   1.0. A future 1.0 release will use major versions for breaking changes.
-- **Toolchains and iced:** this beta declares Rust 1.88 and pins iced 0.14.0.
-  Changes to those requirements will be explicit in release notes. The MSRV
-  checks use the included lockfiles; Cargo consumers resolve their own transitive
-  dependencies and may need compatible versions when using older Rust.
+- **Toolchains and iced** — see the [upgrade notes](#upgrading-from-beta6)
+  for the current requirements. The MSRV checks use the included lockfiles.
+  Cargo consumers resolve their own transitive dependencies and may need
+  compatible versions when using older Rust.
 - **Rendering:** tests cover the documented canonical renderer/environment.
   Pixel identity across platforms, backends, drivers and font rasterizers is not
   promised. Visual corrections may change pixels without changing the Rust API.

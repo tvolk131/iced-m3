@@ -1,6 +1,7 @@
 # Material visual comparison
 
-Current audit: [catalog fidelity pass](FIDELITY.md) supersedes the remaining-work table below.
+See [the December review](COMPONENTS.md) for current coverage and gaps.
+The [catalog fidelity pass](FIDELITY.md) supersedes the remaining-work table below.
 
 Historical update: [adaptive navigation and catalog completion](COMPLETION.md) supersedes earlier milestone notes about keyboard support, HCT palettes, pickers, sheet dragging, FAB expansion and Expressive previews.
 

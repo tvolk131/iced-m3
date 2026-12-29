@@ -48,6 +48,13 @@ cargo test --locked --manifest-path xtask/Cargo.toml
 cargo xtask doc-media check
 ```
 
+For a preview, `build` includes local files that match the package globs.
+For `check` and `prepare-release`, staging limits the source files in both
+crates to paths tracked by Git. Add any new files intended for packaging
+with `git add` before checking. Local checks read the current working copies
+of tracked files. Untracked inputs to the renderer can cause the freshness
+check to fail. Generated media always comes from the current render.
+
 The publication dry run requires network access to crates.io, even when build
 dependencies are cached. `CARGO_NET_OFFLINE=true` can be used for `build` with
 cached dependencies; it is not sufficient for the full publication check.

@@ -8,12 +8,15 @@
 //!
 //! - [Getting started](guide::getting_started): dependency setup and a complete app.
 //! - [Cookbook](guide::cookbook): selection, navigation, dialogs, sheets and feedback.
-//! - [Theming](guide::theming): colors, fonts and mixing native iced widgets.
+//! - [Theming](guide::theming) covers colors, fonts and native iced widgets.
+//! - [Expressive](guide::expressive) explains layouts, springs and action shapes.
+//! - [Component examples](guide::components) include illustrations in packaged docs.
 //!
 //! Return this crate's [Element] from your view, supply a [Theme] from the
 //! application's theme callback, and set [fonts::REGULAR] as the default font.
-//! Wrap the view in [focus::scope] for keyboard traversal and activation. Missing
-//! callbacks disable controls; store callback values in your model and rebuild.
+//! Wrap the view in [focus::scope] for keyboard traversal and activation.
+//! A button without an action is disabled. To keep a field selectable while
+//! preventing edits, use [TextField::read_only].
 //! Keep overlay hosts mounted when you want retained focus and exit animations.
 //!
 //! # Find a component
@@ -26,12 +29,17 @@
 //! | Content | [surface], [variants::card], [list](mod@list), [carousel](mod@carousel), [typography()], [divider] |
 //! | Feedback | [dialog](mod@dialog), [sheet], [snackbar](mod@snackbar), [tooltip](mod@tooltip), [badge], [progress], [loading] |
 //! | Foundations | [theme], [tokens], [fonts], [icon](mod@icon), [focus], [elevation] |
-//! | Expressive previews | [expressive] |
+//! | Expressive actions | [button_group], [SplitButton], [FabMenu], [toolbar], [action_toolbar] |
+//! | Layout and interaction | [Widgets], [Recipe], [TargetSize], [ShapeScale], [Typography] |
+//!
+//! Use [Theme::widgets] to apply typography before layout. Choose [Recipe::Expressive]
+//! on the factory or on individual builders for updated layouts. [Theme::expressive]
+//! controls spring motion and shape feedback on eligible actions independently.
 //!
 //! # Compatibility and scope
 //!
 //! This is a desktop beta with an evolving API, requiring Rust 1.88+
-//! and released iced 0.14.0. The default `wgpu` feature enables the GPU renderer
+//! and upstream iced 0.14. The default `wgpu` feature enables the GPU renderer
 //! with software fallback; disable default features for a software-only build.
 //! Cargo may still enable GPU support through another dependency's features.
 //!

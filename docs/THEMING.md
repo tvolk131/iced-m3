@@ -1,5 +1,9 @@
 # Theming and native widgets
 
+This guide describes the source checkout. `Theme::widgets()`, `Recipe`,
+`TargetSize` and theme-owned typography and shape roles were added after
+[beta.6](https://docs.rs/iced-m3/0.1.0-beta.6/iced_m3/).
+
 ## Colors and motion
 
 ```rust
@@ -111,8 +115,8 @@ let bounds: Element<'_, (f32, f32)> = controls.range_slider(0.0..=1.0, (0.2, 0.8
 
 ### Interaction targets
 
-Choose a minimum target on a button, icon button, chip or FAB, or set the
-default for those builders on a widget factory. The factory only applies the
+Choose a minimum target on a button, icon button, chip, FAB or Expressive
+split button, or set the default for those builders on a widget factory. The factory only applies the
 setting to actions you build with it. A per-action choice takes precedence.
 
 ```rust
@@ -143,14 +147,16 @@ Neither typography scaling nor `Theme::expressive()` changes the target policy.
 `theme.shapes` is a `ShapeScheme` with ExtraSmall (4), Small (8), Medium (12),
 Large (16), LargeIncreased (20), ExtraLarge (28), ExtraLargeIncreased (32), and
 ExtraExtraLarge (48) roles. `ShapeScale::None` and `Full` retain their structural
-meanings. Role names follow the current Material shape scale; the older
-`tokens::shape` constants keep their original names and values for compatibility.
+meanings. The older `tokens::shape::SMALL` constant stays at 4px for
+compatibility. Use the theme's ExtraSmall role for that default radius.
 
 ```rust
 use iced::widget;
 use iced_m3::{Element, ShapeScale, Theme, surface};
 
 let mut theme = Theme::light();
+assert_eq!(theme.shapes.radius(ShapeScale::ExtraSmall), iced_m3::tokens::shape::SMALL);
+assert_eq!(theme.shapes.radius(ShapeScale::Small), 8.0);
 theme.shapes.medium = 20.0;
 theme.shapes.extra_large = 32.0;
 let material = theme.widgets();
@@ -186,7 +192,7 @@ remain independently customizable. Numerical/default, first-layout, retained
 editing, font-cache and renderer contracts live in `tests/visual/theming.rs`;
 canonical reference comparisons separately protect existing appearances.
 
-Layout tokens live in `tokens::{spacing, shape, size, TypeScale}`; elevation comes from `Theme::elevation`, and animation timing from `Theme::motion`. This release has a fixed shared layout scale rather than a runtime density system. Use typed variant, width, height, padding, radius, font, and native style builders where available. Outlined fields and selects are transparent by default. The baseline floating label uses a real gap in the border. The Expressive layout keeps the label inside the field. Both compose on cards, dialogs and patterned backgrounds without matching a parent color. Filled fields retain their own container fill. Use `.background(...)` or `.background_with(...)` only for an intentional field fill; the override does not paint outside the field behind its label.
+Layout tokens live in `tokens::{spacing, shape, size, TypeScale}`; elevation comes from `Theme::elevation`, and animation timing from `Theme::motion`. The shared layout scale is fixed. Use typed variant, width, height, padding, radius, font, and native style builders where available. Outlined fields and selects are transparent by default. The baseline floating label uses a real gap in the border. The Expressive layout keeps the label inside the field. Both compose on cards, dialogs and patterned backgrounds without matching a parent color. Filled fields retain their own container fill. Use `.background(...)` or `.background_with(...)` only for an intentional field fill; the override does not paint outside the field behind its label.
 
 ## Native and third-party widgets
 

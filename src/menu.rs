@@ -162,10 +162,11 @@ impl Anchor {
     }
 }
 
-// Action menus can own arbitrary, non-cloneable children. A select can
-// recreate its plain rows on each open from the caller's option data.
+// Action menus can own arbitrary, non-cloneable children. Capture those
+// items at construction so their lifetime and pinning requirements stay
+// out of the Widget implementation. A select can recreate its plain rows.
 enum RowSource<'a, Message> {
-    Items(Vec<MenuItem<'a, Message>>, crate::Typography),
+    Items(Box<dyn FnOnce(MenuStyle, &mut Vec<GroupBreak>) -> Element<'a, Message> + 'a>),
     Select(Box<dyn Fn() -> (Element<'a, Message>, Vec<String>) + 'a>),
 }
 
@@ -336,7 +337,9 @@ fn build<'a, Message: Clone + 'a>(
     if items.is_empty() {
         menu.content = Some(widget::space().into());
     } else {
-        menu.source = Some(RowSource::Items(items, typography));
+        menu.source = Some(RowSource::Items(Box::new(move |style, groups| {
+            rows(items, typography, style, groups)
+        })));
     }
     menu
 }
@@ -689,7 +692,7 @@ impl<'a, Message> Menu<'a, Message> {
         self
     }
 }
-impl<'a, Message: Clone + 'a> Widget<Message, Theme, Renderer> for Menu<'a, Message> {
+impl<Message: Clone> Widget<Message, Theme, Renderer> for Menu<'_, Message> {
     fn tag(&self) -> tree::Tag {
         tree::Tag::of::<State>()
     }
@@ -1143,9 +1146,7 @@ impl<'a, Message: Clone + 'a> Widget<Message, Theme, Renderer> for Menu<'a, Mess
         // preserving focus, scroll offsets and staged animation progress.
         if self.content.is_none() {
             let content = match self.source.take()? {
-                RowSource::Items(items, typography) => {
-                    rows(items, typography, self.style, &mut self.groups)
-                }
+                RowSource::Items(make) => make(self.style, &mut self.groups),
                 RowSource::Select(make) => {
                     let (content, labels) = make();
                     self.labels = labels;

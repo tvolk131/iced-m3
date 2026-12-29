@@ -7,10 +7,12 @@ type-ahead labels on opening and drops them after the exit animation. Open
 views reconcile their rows in place to retain focus, scroll position and
 animation progress. Plain choices share menu button styling and skip the
 state and traversal needed for cascading menus. Action menus also defer
-building their rows until first use. They can own arbitrary widgets, so they
-keep those rows for reuse within the same view.
+building their rows until first use. A nonempty action menu allocates one
+boxed closure to hold its items without imposing extra message bounds. Its
+arbitrary widgets can be non-cloneable, so it keeps the built rows for reuse
+within the same view.
 
-On December 29, 2026 the same fixture on `26ec0e4` and this revision counted
+On December 29, 2026 the same fixture on `26ec0e4` and `d8e5fce` counted
 the following iced tree nodes after rebuilding a closed select, laying it
 out and querying its overlay. Counting before layout would miss the previous
 row construction. These counts exclude the option vector and its strings.

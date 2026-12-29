@@ -1,14 +1,28 @@
-# M3 completion sequence
+# Roadmap
 
-See the [modernization checklist](MODERNIZATION.md) for current work and
-[shared springs and action recipes](EXPRESSIVE.md) for sizing and behavior.
-Earlier checked milestones below record family coverage, not complete Expressive
-fidelity. Theme-owned [typography and rounded shapes](THEMING.md) are available.
+The [December 2026 review](COMPONENTS.md) describes the current components.
+The [modernization checklist](MODERNIZATION.md) records the nine completed
+steps. The following work remains open.
 
-Authorized sequence: adaptive navigation → date/time pickers → remaining variants
-and carousel → visual/Expressive refinement, with keyboard and accessibility work
-throughout. Keep released upstream iced 0.14; do not claim full conformance merely
-because every family has an implementation.
+## Desktop priorities
+
+- Validate native keyboard, IME, font fallback and display scaling on Windows
+  and Linux. Headless CI covers only part of these paths.
+- Scope a [native accessibility bridge](ACCESSIBILITY.md) with upstream iced.
+  Screen readers need widget semantics, actions and runtime notifications.
+- Add right-to-left layouts and localized date and time formatting, including
+  editing and validation with non-English locales.
+- Evaluate [renderer support](COMPOSITION.md) for rounded child clipping and
+  group opacity before replacing surface-colored masks and popup fades.
+
+## Component refinements
+
+- Support short text badges and icon-relative placement.
+- Allow mixed aspect ratios in uncontained carousels.
+- Measure [large select popups](PERFORMANCE.md#select-popups) with virtualized
+  rows. Keep type-ahead, keyboard focus and scrolling across rebuilds.
+
+## Earlier catalog milestones
 
 - [x] Adaptive navigation: bottom navigation, expanded rail, responsive host,
   app-bar variants/collapse, keyboard/focus infrastructure and gallery.
@@ -30,7 +44,7 @@ screen-reader integration therefore needs an upstream capability change or a
 separately evaluated platform bridge. Do not silently fork iced or claim working
 screen-reader support. Exact native text tracking is another upstream API gap.
 
-These milestones deliver the desktop implementations described in [COMPLETION.md](COMPLETION.md). That document lists unimplemented subvariants and platform boundaries; checking a milestone does not imply complete M3 conformance.
+[The original catalog pass](COMPLETION.md) records the implementation at that milestone.
 
 
 ## Desktop polish follow-up
