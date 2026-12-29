@@ -37,8 +37,13 @@ These are configurable `theme.motion` defaults. Menu durations follow
 Other surface timings and the translation/reveal treatment are library choices.
 The released iced renderer does not expose group opacity for arbitrary widget
 content, so we do not claim Material Web's full opacity/stagger choreography.
-Standard easing is used for these transitions; Expressive spring/shape motion is
-still separate work.
+
+Menus and selects stagger individual rows. While the panel fades, its first
+third of opacity progress reveals the background and the remaining two
+thirds reveal the contents. Reversing this sequence hides option text before
+the underlying view can show through. A surface-colored layer follows each
+rounded group, leaving the gaps clear. This applies to the default timing
+and to [spring motion](EXPRESSIVE.md#motion-behavior-and-coverage).
 
 Use `dialog::modal(background, dialog, open)` to retain the dialog through exit.
 Closing children cannot publish actions, and background input remains blocked

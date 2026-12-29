@@ -1,7 +1,7 @@
 # Visual regression tests
 
 Every current component family has reference-image coverage. The suite stores
-3,227 PNGs across component states, timed animation frames and gallery
+3,235 PNGs across component states, timed animation frames and gallery
 compositions. These complement the ordinary interaction tests. A passing
 comparison means the rendered pixels match the reviewed reference; it does not
 establish complete Material 3 compliance. This guide owns the current reference
@@ -226,6 +226,7 @@ the family table. The linked guides retain their design sources and adaptations.
 | `search-*`, `chip-variants`, `range-slider-*` | Docked/full search, empty/populated queries, independent chip removal and overlapping range handles; [search and filtering](SEARCH.md) |
 | `expressive-sliders`, `gallery-sliders` | Standard, centered and range tracks, focus and movement, and the gallery layout switch at 320px and 640px. See [Expressive sliders](VALUES.md#expressive-sliders). |
 | `expressive-fields`, `gallery-fields` | Filled and outlined [fields](FIELDS.md), scaled multiline text, error and counter states, suggestions, focused and open selects, selectable chip motion and secondary focus. Gallery widths are 320px and 600px. |
+| `select-lifecycle` | A scrolled dropdown, dismissal after a rebuild, reversal during exit and restored keyboard focus. The pixel test varies both the option text and the underlying button to catch overlapping labels. |
 | `adaptive-*`, `picker-*`, `completion-*` | Breakpoint layouts, held keyboard focus, picker modes, carousel masks and FAB-menu exit; [catalog completion](COMPLETION.md) |
 | `desktop-*` | Three-level/edge-flipped menus, full-screen fixed headers and scrolled bodies at 320/840px, calendars above/below their triggers, modal rail entry/exit; [desktop behavior](DESKTOP.md) |
 | `polish-*` | Basic/full-screen dialog translation, menu type-ahead, button feedback, tooltip delay and both snackbar visibility directions; [motion](MOTION_POLISH.md) |

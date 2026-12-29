@@ -50,6 +50,13 @@ Free constructors default to `Recipe::Baseline`. Use
 frame and keeps its own menu navigation, disabled choices and type-ahead.
 It never opens an IME. Both layouts support filled and outlined variants.
 
+Each `select` collects its options when the view is built. Popup rows and
+lowercase search labels are built on opening and released after the exit
+animation. Keep the order stable across rebuilds to preserve focus by row
+and the scroll position. Opening a large list still lays out every choice.
+For long or remote lists, consider a filtered set of suggestions instead.
+See the [select measurements](PERFORMANCE.md#select-popups).
+
 The Expressive frame uses a 56px minimum height at the default text scale.
 The label moves inside the field, leaving the outlined border intact. Filled
 fields use the surface container color with no underline. An error changes

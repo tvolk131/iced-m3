@@ -21,6 +21,7 @@ mod fidelity;
 mod input;
 mod interaction_contracts;
 mod interruption_contracts;
+mod lazy_select;
 mod loading_progress;
 #[cfg(feature = "material-symbols")]
 mod material_symbols;

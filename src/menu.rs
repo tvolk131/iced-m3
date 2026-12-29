@@ -162,11 +162,18 @@ impl Anchor {
     }
 }
 
+// Action menus can own arbitrary, non-cloneable children. A select can
+// recreate its plain rows on each open from the caller's option data.
+enum RowSource<'a, Message> {
+    Items(Vec<MenuItem<'a, Message>>, crate::Typography),
+    Select(Box<dyn Fn() -> (Element<'a, Message>, Vec<String>) + 'a>),
+}
+
 /// See the [rendered examples](crate::guide::components::menu).
 pub struct Menu<'a, Message> {
     trigger: Element<'a, Trigger<Message>>,
-    content: Element<'a, Message>,
-    pending: Option<(Vec<MenuItem<'a, Message>>, crate::Typography)>,
+    content: Option<Element<'a, Message>>,
+    source: Option<RowSource<'a, Message>>,
     style: MenuStyle,
     groups: Vec<GroupBreak>,
     width: f32,
@@ -323,10 +330,22 @@ fn build<'a, Message: Clone + 'a>(
         })
         .position(|i| i.selected)
         .unwrap_or(0);
+    let mut menu = base(trigger, context);
+    menu.labels = labels;
+    menu.active = active;
+    if items.is_empty() {
+        menu.content = Some(widget::space().into());
+    } else {
+        menu.source = Some(RowSource::Items(items, typography));
+    }
+    menu
+}
+
+fn base<'a, Message>(trigger: Element<'a, Trigger<Message>>, context: bool) -> Menu<'a, Message> {
     Menu {
         trigger,
-        content: widget::space().into(),
-        pending: (!items.is_empty()).then_some((items, typography)),
+        content: None,
+        source: None,
         style: MenuStyle::default(),
         groups: Vec::new(),
         width: tokens::size::MENU_WIDTH,
@@ -337,8 +356,8 @@ fn build<'a, Message: Clone + 'a>(
         anchor: Anchor::Target,
         item: false,
         submenu: false,
-        active,
-        labels,
+        active: 0,
+        labels: Vec::new(),
         surface: (crate::ShapeScale::ExtraSmall, 2),
         plain_surface: true,
         surface_high: false,
@@ -388,7 +407,6 @@ fn rows<'a, Message: Clone + 'a>(
 ) -> Element<'a, Message> {
     use crate::ShapeScale;
     let expressive = style.recipe == crate::Recipe::Expressive;
-    let vibrant = expressive && style.vibrant;
     let count = items.iter().filter(|i| i.separator.is_none()).count();
     let mut index = 0;
     let mut first = true;
@@ -459,46 +477,20 @@ fn rows<'a, Message: Clone + 'a>(
             row = row.push(Element::new(crate::glyph::Glyph::Check));
         }
         let row: Element<'a, Message> = row.into();
-        let trigger = Button::new(row.map(Trigger::Forward))
-            .variant(ButtonVariant::Text)
-            .radius(0.0)
-            .padding(if expressive { [8, 16] } else { [12, 12] })
-            .width(Length::Fill)
-            .palette(move |theme| {
-                let c = theme.colors;
-                if item.disabled {
-                    let foreground = if vibrant {
-                        c.on_tertiary_container
-                    } else {
-                        c.on_surface
-                    };
-                    (Color::TRANSPARENT, crate::theme::alpha(foreground, 0.38))
-                } else if selected && vibrant {
-                    (c.tertiary, c.on_tertiary)
-                } else if selected && expressive {
-                    (c.tertiary_container, c.on_tertiary_container)
-                } else if selected {
-                    (c.secondary_container, c.on_secondary_container)
-                } else {
-                    (
-                        Color::TRANSPARENT,
-                        if destructive {
-                            c.error
-                        } else if vibrant {
-                            c.on_tertiary_container
-                        } else {
-                            c.on_surface
-                        },
-                    )
-                }
-            })
-            .on_press_maybe(if item.disabled {
-                None
-            } else if submenu {
-                Some(Trigger::Toggle)
-            } else {
-                item.action.map(Trigger::Forward)
-            });
+        let trigger = row_button(
+            row.map(Trigger::Forward),
+            style,
+            selected,
+            destructive,
+            item.disabled,
+        )
+        .on_press_maybe(if item.disabled {
+            None
+        } else if submenu {
+            Some(Trigger::Toggle)
+        } else {
+            item.action.map(Trigger::Forward)
+        });
         let trigger = if expressive {
             trigger
                 .minimum_height(48.)
@@ -526,6 +518,57 @@ fn rows<'a, Message: Clone + 'a>(
         Some(row)
     }))
     .spacing(if expressive { 2 } else { 0 });
+    panel(rows, expressive)
+}
+
+fn row_button<'a, Message: 'a>(
+    content: Element<'a, Message>,
+    style: MenuStyle,
+    selected: bool,
+    destructive: bool,
+    disabled: bool,
+) -> Button<'a, Message> {
+    let expressive = style.recipe == crate::Recipe::Expressive;
+    let vibrant = expressive && style.vibrant;
+    Button::new(content)
+        .variant(ButtonVariant::Text)
+        .radius(0.0)
+        .padding(if expressive { [8, 16] } else { [12, 12] })
+        .width(Length::Fill)
+        .palette(move |theme| {
+            let c = theme.colors;
+            if disabled {
+                let foreground = if vibrant {
+                    c.on_tertiary_container
+                } else {
+                    c.on_surface
+                };
+                (Color::TRANSPARENT, crate::theme::alpha(foreground, 0.38))
+            } else if selected && vibrant {
+                (c.tertiary, c.on_tertiary)
+            } else if selected && expressive {
+                (c.tertiary_container, c.on_tertiary_container)
+            } else if selected {
+                (c.secondary_container, c.on_secondary_container)
+            } else {
+                (
+                    Color::TRANSPARENT,
+                    if destructive {
+                        c.error
+                    } else if vibrant {
+                        c.on_tertiary_container
+                    } else {
+                        c.on_surface
+                    },
+                )
+            }
+        })
+}
+
+fn panel<'a, Message: 'a>(
+    rows: widget::Column<'a, Message, Theme>,
+    expressive: bool,
+) -> Element<'a, Message> {
     widget::container(
         widget::scrollable(rows).width(Length::Fill).direction(
             widget::scrollable::Direction::Vertical(
@@ -586,33 +629,24 @@ pub(crate) fn rich_popup<'a, Message: Clone + 'a>(
     content: impl Into<Element<'a, Message>>,
 ) -> Menu<'a, Message> {
     let trigger: Element<'a, Message> = trigger.into();
+    let trigger = Button::new(trigger.map(Trigger::Forward))
+        .variant(ButtonVariant::Text)
+        .on_press(Trigger::Toggle);
     Menu {
-        trigger: Button::new(trigger.map(Trigger::Forward))
-            .variant(ButtonVariant::Text)
-            .on_press(Trigger::Toggle)
-            .into(),
-        content: content.into(),
-        pending: None,
-        style: MenuStyle::default(),
-        groups: Vec::new(),
+        content: Some(content.into()),
         width: 312.0,
         max_height: 480.0,
-        placement: Placement::BottomStart,
-        disabled: false,
-        context: false,
-        anchor: Anchor::Target,
-        item: false,
-        submenu: false,
-        active: 0,
-        labels: Vec::new(),
         surface: (crate::ShapeScale::Medium, 2),
         plain_surface: false,
-        surface_high: false,
         linear_focus: true,
-        close_when: None,
+        ..base(trigger.into(), false)
     }
 }
 impl<'a, Message> Menu<'a, Message> {
+    fn content_tree(&self) -> Tree {
+        self.content.as_ref().map_or_else(Tree::empty, Tree::new)
+    }
+
     /// Choose the Expressive vertical menu or the original layout.
     pub fn recipe(mut self, recipe: crate::Recipe) -> Self {
         self.style.recipe = recipe;
@@ -663,18 +697,22 @@ impl<'a, Message: Clone + 'a> Widget<Message, Theme, Renderer> for Menu<'a, Mess
         tree::State::new(State::default())
     }
     fn children(&self) -> Vec<Tree> {
-        vec![Tree::new(&self.trigger), Tree::new(&self.content)]
+        vec![Tree::new(&self.trigger), self.content_tree()]
     }
     fn diff(&self, tree: &mut Tree) {
         tree.children[0].diff(&self.trigger);
-        if self.pending.is_none() {
-            tree.children[1].diff(&self.content);
+        if let Some(content) = &self.content {
+            tree.children[1].diff(content);
         }
         if self.disabled {
             *tree.state.downcast_mut::<State>() = State::default();
             if !self.context {
                 tree.children[0] = Tree::new(&self.trigger);
             }
+        }
+        let popup = &tree.state.downcast_ref::<State>().popup;
+        if self.content.is_none() && !popup.presence.visible(popup.open) {
+            tree.children[1] = Tree::empty();
         }
     }
     fn size(&self) -> Size<Length> {
@@ -686,12 +724,6 @@ impl<'a, Message: Clone + 'a> Widget<Message, Theme, Renderer> for Menu<'a, Mess
         renderer: &Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
-        // Resolve the final recipe before constructing rows. Diff in place
-        // so an open menu preserves focus and scrolling on selection changes.
-        if let Some((items, typography)) = self.pending.take() {
-            self.content = rows(items, typography, self.style, &mut self.groups);
-            tree.children[1].diff(&self.content);
-        }
         self.trigger
             .as_widget_mut()
             .layout(&mut tree.children[0], renderer, limits)
@@ -806,7 +838,7 @@ impl<'a, Message: Clone + 'a> Widget<Message, Theme, Renderer> for Menu<'a, Mess
                             Event::Window(window::Event::RedrawRequested(now)) => *now,
                             _ => crate::motion::now(),
                         });
-                        tree.children[1] = Tree::new(&self.content);
+                        tree.children[1] = self.content_tree();
                         shell.invalidate_layout();
                         shell.request_redraw();
                     }
@@ -872,7 +904,7 @@ impl<'a, Message: Clone + 'a> Widget<Message, Theme, Renderer> for Menu<'a, Mess
                         state.context_anchor = cursor
                             .position()
                             .map(|point| Rectangle::new(point, Size::ZERO));
-                        tree.children[1] = Tree::new(&self.content);
+                        tree.children[1] = self.content_tree();
                         shell.invalidate_layout();
                         shell.request_redraw();
                     }
@@ -931,7 +963,7 @@ impl<'a, Message: Clone + 'a> Widget<Message, Theme, Renderer> for Menu<'a, Mess
                     self.active
                 },
             );
-            tree.children[1] = Tree::new(&self.content);
+            tree.children[1] = self.content_tree();
             if let Some(parent) = &state.parent {
                 parent.store(state.id, Ordering::Relaxed);
             }
@@ -967,7 +999,7 @@ impl<'a, Message: Clone + 'a> Widget<Message, Theme, Renderer> for Menu<'a, Mess
                         parent.store(state.id, Ordering::Relaxed);
                     }
                     state.context_anchor = None;
-                    tree.children[1] = Tree::new(&self.content);
+                    tree.children[1] = self.content_tree();
                     shell.invalidate_layout();
                     shell.request_redraw();
                 }
@@ -1075,6 +1107,13 @@ impl<'a, Message: Clone + 'a> Widget<Message, Theme, Renderer> for Menu<'a, Mess
             state.popup.open,
         );
         if !state.popup.presence.visible(state.popup.open) {
+            // The same view may be reopened without a message or rebuild.
+            // Release both widget state and labels only once the exit ends.
+            if matches!(self.source, Some(RowSource::Select(_))) {
+                self.content = None;
+                self.labels = Vec::new();
+                tree.children[1] = Tree::empty();
+            }
             return self
                 .trigger
                 .as_widget_mut()
@@ -1099,12 +1138,30 @@ impl<'a, Message: Clone + 'a> Widget<Message, Theme, Renderer> for Menu<'a, Mess
             state.popup.open = false;
             return None;
         }
+        // Wait for a visible overlay before creating rows. On an application
+        // rebuild, reconcile with the retained open (or exiting) tree once,
+        // preserving focus, scroll offsets and staged animation progress.
+        if self.content.is_none() {
+            let content = match self.source.take()? {
+                RowSource::Items(items, typography) => {
+                    rows(items, typography, self.style, &mut self.groups)
+                }
+                RowSource::Select(make) => {
+                    let (content, labels) = make();
+                    self.labels = labels;
+                    self.source = Some(RowSource::Select(make));
+                    content
+                }
+            };
+            tree.children[1].diff(&content);
+            self.content = Some(content);
+        }
         let trigger_bounds = self.anchor.bounds(layout.bounds());
         let anchor = state.context_anchor.unwrap_or(trigger_bounds) + translation;
         use crate::anchored::Paper;
         let expressive = self.plain_surface && self.style.recipe == crate::Recipe::Expressive;
         Some(overlay::Element::new(Box::new(Anchored {
-            content: &mut self.content,
+            content: self.content.as_mut()?,
             tree: &mut tree.children[1],
             anchor,
             placement: self.placement,
@@ -1129,6 +1186,7 @@ impl<'a, Message: Clone + 'a> Widget<Message, Theme, Renderer> for Menu<'a, Mess
                 self.surface
             }),
             plain_surface: self.plain_surface,
+            leaf_rows: matches!(self.source, Some(RowSource::Select(_))),
             paper: if expressive {
                 Paper::Expressive {
                     vibrant: self.style.vibrant,
@@ -1262,41 +1320,54 @@ impl<'a, Value, Message> Select<'a, Value, Message> {
         self
     }
 }
+#[derive(Clone)]
+enum Selection<Message> {
+    Select(usize),
+    Forward(Message),
+}
+
+fn select_rows<'a, Value: PartialEq, Message: Clone + 'a>(
+    data: &[SelectOption<Value>],
+    selected: Option<&Value>,
+    typography: &crate::Typography,
+) -> (Element<'a, Selection<Message>>, Vec<String>) {
+    let mut labels = Vec::with_capacity(data.len());
+    let rows = widget::Column::with_children(data.iter().enumerate().map(|(i, option)| {
+        if !option.disabled {
+            labels.push(option.label.trim().to_lowercase());
+        }
+        // A select has only plain leaf actions. Keep the shared menu
+        // geometry and reveal timing without nested popup state.
+        let label = typography
+            .text(option.label.clone(), TypeScale::BodyLarge)
+            .width(Length::Fill);
+        let button = row_button(
+            label.into(),
+            MenuStyle::default(),
+            selected == Some(&option.value),
+            false,
+            option.disabled,
+        )
+        .on_press_maybe((!option.disabled).then_some(Selection::<Message>::Select(i)));
+        crate::staged::part(button, crate::staged::Part::MenuRow(i, data.len()))
+    }));
+    (panel(rows, false), labels)
+}
+
 impl<'a, Value: Clone + PartialEq + 'a, Message: Clone + 'a> From<Select<'a, Value, Message>>
     for Element<'a, Message>
 {
     fn from(select: Select<'a, Value, Message>) -> Self {
-        #[derive(Clone)]
-        enum Selection<Value, Message> {
-            Select(Value),
-            Forward(Message),
-        }
-        let current = select
-            .options
-            .iter()
-            .find(|option| select.selected.as_ref() == Some(&option.value))
-            .map(|option| option.label.clone())
-            .unwrap_or_default();
+        let selected = select.selected;
+        let options = Rc::new(select.options);
+        let current = selected
+            .as_ref()
+            .and_then(|value| options.iter().find(|o| o.value == *value))
+            .map_or("", |option| option.label.as_str());
         let disabled = select.disabled
             || select.handler.is_none()
-            || select.options.iter().all(|option| option.disabled);
-        let items = select.options.into_iter().map(|option| MenuItem {
-            children: None,
-            disabled: option.disabled,
-            selected: select.selected.as_ref() == Some(&option.value),
-            action: if disabled || option.disabled {
-                None
-            } else {
-                Some(Selection::Select(option.value))
-            },
-            label: option.label,
-            shortcut: None,
-            supporting: None,
-            leading: None,
-            destructive: false,
-            separator: None,
-        });
-        let mut trigger = crate::text_field(&select.label, &current)
+            || options.iter().all(|option| option.disabled);
+        let mut trigger = crate::text_field(&select.label, current)
             .with_typography(select.typography.clone())
             .variant(select.variant)
             .recipe(select.recipe)
@@ -1320,13 +1391,28 @@ impl<'a, Value: Clone + PartialEq + 'a, Message: Clone + 'a> From<Select<'a, Val
             inset: trigger.inset(),
             height: trigger.field_height(),
         };
-        let mut menu = build(trigger.into(), items, false, select.typography)
+        let mut menu: Menu<'a, Selection<Message>> = base(trigger.into(), false)
             .width(select.width)
             .disabled(disabled);
         menu.anchor = anchor;
+        // The keyboard index and type-ahead labels omit disabled options.
+        // Actions keep the original data index, including disabled entries.
+        menu.active = selected
+            .as_ref()
+            .and_then(|value| {
+                options
+                    .iter()
+                    .filter(|option| !option.disabled)
+                    .position(|option| option.value == *value)
+            })
+            .unwrap_or(0);
+        let data = options.clone();
+        menu.source = Some(RowSource::Select(Box::new(move || {
+            select_rows(&data, selected.as_ref(), &select.typography)
+        })));
         Element::from(menu).map(move |event| match event {
-            Selection::Select(value) => {
-                select.handler.as_ref().expect("enabled select handler")(value)
+            Selection::Select(i) => {
+                select.handler.as_ref().expect("enabled select handler")(options[i].value.clone())
             }
             Selection::Forward(message) => message,
         })

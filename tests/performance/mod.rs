@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 mod animation;
 mod hover;
+mod select;
 
 const WIDTH: u32 = 1280;
 const HEIGHT: u32 = 800;

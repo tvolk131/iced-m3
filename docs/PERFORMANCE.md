@@ -1,5 +1,80 @@
 # Rendering performance
 
+## Select popups
+
+A closed select now keeps its field and option data. It builds the rows and
+type-ahead labels on opening and drops them after the exit animation. Open
+views reconcile their rows in place to retain focus, scroll position and
+animation progress. Plain choices share menu button styling and skip the
+state and traversal needed for cascading menus. Action menus also defer
+building their rows until first use. They can own arbitrary widgets, so they
+keep those rows for reuse within the same view.
+
+On December 29, 2026 the same fixture on `26ec0e4` and this revision counted
+the following iced tree nodes after rebuilding a closed select, laying it
+out and querying its overlay. Counting before layout would miss the previous
+row construction. These counts exclude the option vector and its strings.
+
+| Options | Before | After |
+| ---: | ---: | ---: |
+| 10 | 77 | 6 |
+| 100 | 707 | 6 |
+| 1,000 | 7,007 | 6 |
+| 5,000 | 35,007 | 6 |
+
+Run the release diagnostic on an idle machine with an available GPU.
+The software command also works with `--no-default-features`.
+
+```sh
+ICED_TEST_BACKEND=tiny-skia cargo test --locked --release --lib profile_select_rendering -- --ignored --nocapture
+ICED_TEST_BACKEND=wgpu cargo test --locked --release --lib profile_select_rendering -- --ignored --nocapture
+```
+
+The viewport is 320×480 logical pixels with reduced motion. Closed UI time
+includes dropping the previous view, constructing options with short labels,
+alternating the selected value near the start, diffing, layout and recording
+draw commands. Opening starts from a fresh, rendered control. It includes the
+click, redraw event, popup layout and command recording. The fixture checks
+that the first option is present. Painting is timed separately with tracked
+damage on Tiny Skia and submission through completion on Metal. Measurements
+exclude window presentation, vsync and screenshot readback.
+
+Each cell gives **before → after** in milliseconds on an Apple M4 Pro with
+Rust 1.99.0 and default features. Each run used 8 warmups and 30 measured
+samples. The table reports the median of three run medians, with the order
+reversed for the second pair.
+
+| Renderer | Options | Closed UI | Opening UI | Closed paint | Opening paint |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Tiny Skia 1× | 10 | 0.007 → 0.003 | 0.070 → 0.069 | 0.052 → 0.050 | 6.462 → 6.466 |
+| Tiny Skia 1× | 100 | 0.036 → 0.005 | 0.300 → 0.196 | 0.051 → 0.050 | 6.368 → 6.242 |
+| Tiny Skia 1× | 1,000 | 0.312 → 0.019 | 3.111 → 1.775 | 0.050 → 0.051 | 6.451 → 6.307 |
+| Tiny Skia 1× | 5,000 | 1.624 → 0.086 | 21.942 → 10.118 | 0.056 → 0.051 | 6.453 → 6.533 |
+| Tiny Skia 2× | 10 | 0.007 → 0.004 | 0.070 → 0.071 | 0.158 → 0.159 | 10.345 → 10.709 |
+| Tiny Skia 2× | 100 | 0.035 → 0.005 | 0.320 → 0.225 | 0.156 → 0.163 | 10.378 → 10.758 |
+| Tiny Skia 2× | 1,000 | 0.324 → 0.020 | 3.140 → 1.910 | 0.161 → 0.161 | 10.384 → 10.658 |
+| Tiny Skia 2× | 5,000 | 1.606 → 0.085 | 21.839 → 10.408 | 0.169 → 0.163 | 10.467 → 10.711 |
+| Metal 1× | 10 | 0.019 → 0.041 | 0.077 → 0.098 | 1.553 → 1.635 | 1.641 → 1.738 |
+| Metal 1× | 100 | 0.049 → 0.032 | 0.327 → 0.252 | 1.553 → 1.611 | 1.626 → 1.718 |
+| Metal 1× | 1,000 | 0.354 → 0.045 | 3.035 → 1.895 | 1.542 → 1.625 | 1.683 → 1.740 |
+| Metal 1× | 5,000 | 1.741 → 0.108 | 20.159 → 10.228 | 1.657 → 1.601 | 1.774 → 1.768 |
+| Metal 2× | 10 | 0.047 → 0.021 | 0.114 → 0.076 | 1.662 → 1.587 | 1.729 → 1.675 |
+| Metal 2× | 100 | 0.081 → 0.022 | 0.391 → 0.246 | 1.632 → 1.583 | 1.720 → 1.643 |
+| Metal 2× | 1,000 | 0.411 → 0.038 | 3.590 → 1.992 | 1.630 → 1.587 | 1.762 → 1.705 |
+| Metal 2× | 5,000 | 1.817 → 0.114 | 20.578 → 10.319 | 1.665 → 1.592 | 1.795 → 1.809 |
+
+The largest gains are in rebuilding and opening long lists. Repaint results
+are mixed. At 2×, Tiny Skia spent about 0.2–0.4 ms longer painting the open
+popup. Metal's 10-option UI time increased at 1× and decreased at 2×. Metal
+also had occasional large variations, including a 7.33 ms run median for
+painting the 5,000-option popup at 2× after the change. These timings are
+diagnostic. CI checks tree size, release after exit, reopening and interaction
+behavior without timing thresholds.
+
+Building the option data and finding a selected value can still take linear
+time. All rows are laid out on opening, even when only a few fit on screen.
+For large datasets, consider filtering before building the view.
+
 ## Hover elevation — 2026-10-09
 
 Large clickable cards previously generated a new full-surface, two-blur SVG for
