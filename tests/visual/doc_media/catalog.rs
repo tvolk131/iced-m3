@@ -478,15 +478,19 @@ doc_examples! {
     }
     time_picker {
         title: "Time picker", size: (408.0, 600.0), scale: 1, budget: 650_000,
-        compare: false, animated: true, variants_size: (380.0, 360.0),
-        caption: "Change 10:30 AM to PM and back through the period buttons. The appearance grid shows numeric entry instead of the clock dial.",
+        compare: false, animated: true, variants_size: (380.0, 536.0),
+        caption: "Change 10:30 AM to PM and back through the period buttons. The appearance grid pairs independent scroll fields with numeric entry.",
         view: fn view(pm: bool, input: bool) -> Element<'static, Message> {
             let picker = time_picker(Time::new(if pm { 22 } else { 10 }, 30).unwrap(), TimePart::Hour).input_mode(input)
                 .on_change(Message::Time).on_part(Message::Part).on_confirm(Message::Time).on_cancel(Message::Dismiss);
             if input { picker.hour_input("10", Message::Input).minute_input("30", Message::Input).input_period(pm, Message::Toggle).into() }
             else { picker.into() }
         },
-        make: |s| view(s.active, false), variants: || view(false, true),
+        make: |s| view(s.active, false), variants: || widget::column![
+            typography("Scroll time picker", TypeScale::TitleSmall),
+            scroll_time_picker(Time::new(10, 30).unwrap()).on_change(Message::Time).on_toggle_input(Message::Action),
+            view(false, true),
+        ].spacing(12).into(),
     }
     carousel {
         title: "Carousel", size: (400.0, 200.0), scale: 1, budget: 600_000,

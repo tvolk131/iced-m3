@@ -21,7 +21,7 @@
 //! | Area | APIs |
 //! | --- | --- |
 //! | Actions | [button](mod@button), [icon_button], [fab](mod@fab), [chip](mod@chip), [segmented] |
-//! | Input | [text_field](mod@text_field), [text_area], [checkbox](mod@checkbox), [switch], [radio](mod@radio), [menu::select], [slider](mod@slider), [range_slider](mod@range_slider), [date_picker](mod@date_picker), [time_picker](mod@time_picker) |
+//! | Input | [text_field](mod@text_field), [text_area], [checkbox](mod@checkbox), [switch], [radio](mod@radio), [menu::select], [slider](mod@slider), [range_slider](mod@range_slider), [scroll_field](mod@scroll_field), [date_picker](mod@date_picker), [time_picker](mod@time_picker) |
 //! | Navigation | [app_bar](mod@app_bar), [tabs](mod@tabs), [navigation], [search], [menu](mod@menu) |
 //! | Content | [surface], [variants::card], [list](mod@list), [carousel](mod@carousel), [typography()], [divider] |
 //! | Feedback | [dialog](mod@dialog), [sheet], [snackbar](mod@snackbar), [tooltip](mod@tooltip), [badge], [progress], [loading] |
@@ -83,6 +83,7 @@ pub mod menu;
 mod motion;
 pub mod motion_scheme;
 pub mod navigation;
+mod pointer;
 mod presence;
 pub mod progress;
 pub mod radio;
@@ -90,6 +91,7 @@ mod rail_motion;
 pub mod range_slider;
 mod reveal;
 mod ripple;
+pub mod scroll_field;
 pub mod search;
 pub mod segmented;
 pub mod shapes;
@@ -121,6 +123,7 @@ pub use navigation::{
 };
 pub use progress::{Progress, circular_progress, linear_progress};
 pub use range_slider::{RangeSlider, range_slider};
+pub use scroll_field::{ScrollField, ScrollFieldSize, scroll_field};
 pub use search::{Search, SearchAppBar, search_app_bar, search_bar};
 pub use segmented::{Segment, SegmentSelection, SegmentedButtons, segmented_buttons};
 pub use sheet::{Sheet, bottom_sheet, side_sheet};
@@ -157,7 +160,9 @@ pub use date_picker::{
     Date, DatePicker, DateSelection, InvalidDate, date_input, date_picker, docked_date_picker,
 };
 
-pub use time_picker::{InvalidTime, Time, TimePart, TimePicker, time_input, time_picker};
+pub use time_picker::{
+    InvalidTime, Time, TimePart, TimePicker, scroll_time_picker, time_input, time_picker,
+};
 
 pub use variants::{Card, badge_dot, badged, card, rich_tooltip, vertical_divider};
 

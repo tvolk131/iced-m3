@@ -24,6 +24,13 @@ Copy the read-only project ID, change access and add review notes. The editor
 grows to five lines and shows an error past 120 characters. Toggle Shared,
 select Avery or remove and restore the person chip.
 
+In **Components → Scroll fields**, change the review time and choose a
+duration in 15-minute increments. The time also appears under Schedule.
+Tap a neighboring number, drag or scroll, or tap the center and type a value
+followed by Enter. The keyboard icon opens both numeric drafts. Try an
+invalid minute, then correct it and choose Apply. Switch to a 24-hour clock
+or choose Show dial to compare the layouts.
+
 **Workspace → Files** now opens editable file details: a standard side sheet on
 wide windows and a detached modal bottom sheet below 900px. Notes survive closing and
 reopening. **More → File details in modal sheet** demonstrates a modal side sheet

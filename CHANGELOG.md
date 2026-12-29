@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add `scroll_field` for finite and looping choices with wheel, drag, touch,
+  keyboard and direct text entry. Add `scroll_time_picker` and opt-in
+  Expressive dial and numeric layouts. Existing time picker callbacks work
+  with all three views. The clock face now handles touch as well as mouse input.
+
 - Add opt-in Expressive navigation with a flexible 64px bar, horizontal
   destinations, 96px rails and a recipe-aware adaptive layout. Flexible app
   bars support subtitles and centered titles during collapse.

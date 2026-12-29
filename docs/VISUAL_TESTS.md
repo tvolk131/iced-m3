@@ -1,7 +1,7 @@
 # Visual regression tests
 
 Every current component family has reference-image coverage. The suite stores
-3,187 PNGs across component states, timed animation frames and gallery
+3,227 PNGs across component states, timed animation frames and gallery
 compositions. These complement the ordinary interaction tests. A passing
 comparison means the rendered pixels match the reviewed reference; it does not
 establish complete Material 3 compliance. This guide owns the current reference
@@ -89,6 +89,13 @@ pointer exit must clear both effects. It can also run against wgpu/Metal via
 `ICED_TEST_BACKEND=wgpu cargo test --locked --lib selection_ripple_preserves_hover_circle`.
 
 ## Coverage
+
+The `scroll-fields` and `gallery-scroll` suites cover the three minimum
+widths, enlarged and constrained labels, direct entry, validation, focus,
+dragging, loop crossings, reversal, and inline and framed pickers. Both
+themes include the two dial orientations. Separate runtime checks verify
+cropping, extended hit areas, translated touch coordinates, idle redraws,
+reduced motion, period conversion and callback timing.
 
 ### Motion contracts beyond reference images
 

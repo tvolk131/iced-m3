@@ -108,6 +108,8 @@ struct Gallery {
     clock_part: iced_m3::TimePart,
     clock_text: String,
     clock24: bool,
+    dial: bool,
+    review_minutes: u8,
     clock_input: bool,
     clock_hour: String,
     clock_minute: String,
@@ -213,6 +215,8 @@ impl Default for Gallery {
             clock_part: iced_m3::TimePart::Hour,
             clock_text: "10:30".into(),
             clock24: false,
+            dial: false,
+            review_minutes: 30,
             clock_input: false,
             clock_hour: "10".into(),
             clock_minute: "30".into(),
@@ -317,6 +321,8 @@ enum Message {
     ClockPart(iced_m3::TimePart),
     ClockText(String),
     Clock24(bool),
+    ShowDial(bool),
+    ReviewMinutes(u8),
     ClockInput,
     ClockHour(String),
     ClockMinute(String),
@@ -496,6 +502,8 @@ impl Gallery {
                 self.sync_clock_draft();
                 self.clock_input = false;
             }
+            Message::ShowDial(dial) => self.dial = dial,
+            Message::ReviewMinutes(minutes) => self.review_minutes = minutes,
             Message::ClockPart(part) => self.clock_part = part,
             Message::ClockText(value) => {
                 self.clock_text = value;
@@ -1193,6 +1201,7 @@ impl Gallery {
                 self.primary_actions(),
                 self.action_lab(),
                 self.navigation_lab(),
+                self.scroll_lab(),
                 self.chip_variants(),
                 self.modern_components(),
                 self.switch_states(),
@@ -2113,6 +2122,50 @@ impl Gallery {
             muted("Narrow the window to move tools into the menu. Scroll the open action list to see more choices.", TypeScale::BodyMedium),
             container(menu).align_right(Length::Fill).align_bottom(180),
         ].spacing(16)).variant(SurfaceVariant::Outlined).into()
+    }
+    fn scroll_lab(&self) -> Element<'_, Message> {
+        let controls = self.theme().widgets().recipe(Recipe::Expressive);
+        let picker = if self.dial {
+            controls.time_picker(self.clock_time, self.clock_part)
+        } else {
+            controls.scroll_time_picker(self.clock_time)
+        }
+        .format24(self.clock24)
+        .on_change(Message::Clock)
+        .on_part(Message::ClockPart)
+        .input_mode(self.clock_input)
+        .on_toggle_input(Message::ClockInput)
+        .hour_input(&self.clock_hour, Message::ClockHour)
+        .minute_input(&self.clock_minute, Message::ClockMinute)
+        .input_period(self.clock_pm, Message::ClockPeriod);
+        let duration = controls
+            .scroll_field((15..=90).step_by(15), self.review_minutes)
+            .on_change(Message::ReviewMinutes);
+        surface(
+            column![
+                typography("Scroll fields", TypeScale::TitleLarge),
+                muted(
+                    "Set the review time and duration. Scroll, drag or tap a number to type.",
+                    TypeScale::BodyMedium
+                ),
+                row![
+                    filter_chip("Show dial", self.dial).on_press(Message::ShowDial(!self.dial)),
+                    filter_chip("24-hour clock", self.clock24)
+                        .on_press(Message::Clock24(!self.clock24))
+                ]
+                .spacing(8)
+                .wrap(),
+                row![
+                    column![typography("Review time", TypeScale::LabelLarge), picker].spacing(4),
+                    column![typography("Minutes", TypeScale::LabelLarge), duration].spacing(4)
+                ]
+                .spacing(24)
+                .wrap()
+            ]
+            .spacing(12),
+        )
+        .variant(SurfaceVariant::Outlined)
+        .into()
     }
     fn navigation_lab(&self) -> Element<'_, Message> {
         use iced_m3::{AppBarVariant, TargetSize, search_app_bar, segmented_list};
@@ -4012,6 +4065,54 @@ mod tests {
         assert_eq!(gallery.matching_files(), [1]);
         assert!(gallery.filter_shared);
         assert_eq!(gallery.header_collapse, 0.6);
+    }
+    #[test]
+    fn scroll_lab_shares_time_with_schedule_and_keeps_duration_independent() {
+        let mut gallery = Gallery::default();
+        let _ = gallery.update(Message::ReviewMinutes(45));
+        let _ = gallery.update(Message::Clock(iced_m3::Time::new(23, 59).unwrap()));
+        let _ = gallery.update(Message::ClockInput);
+        let _ = gallery.update(Message::ClockMinute("12".into()));
+        let _ = gallery.update(Message::ShowDial(true));
+        assert_eq!(gallery.clock_minute, "12");
+        assert_eq!(gallery.clock_text, "23:59");
+        assert!(gallery.clock_pm && gallery.dial && gallery.clock_input);
+        let _ = gallery.update(Message::Clock(iced_m3::Time::new(23, 12).unwrap()));
+        let _ = gallery.update(Message::Clock24(true));
+        let _ = gallery.update(Message::ShowDial(false));
+        assert!(!gallery.clock_input && !gallery.dial);
+        assert_eq!(gallery.clock_hour, "23");
+        assert_eq!(gallery.clock_text, "23:12");
+        assert_eq!(gallery.review_minutes, 45);
+    }
+    #[test]
+    #[ignore = "reference suite; run with --ignored"]
+    fn visual_references_scroll_gallery() {
+        for dark in [false, true] {
+            let scheme = if dark { "dark" } else { "light" };
+            for (mode, width, height) in [
+                ("scroll", 320., 588.),
+                ("wide", 600., 388.),
+                ("dial", 600., 664.),
+                ("input", 320., 672.),
+            ] {
+                let gallery = Gallery {
+                    dark,
+                    reduced_motion: dark,
+                    dial: mode == "dial",
+                    clock24: mode == "wide",
+                    clock_input: mode == "input",
+                    clock_minute: "66".into(),
+                    ..Default::default()
+                };
+                let mut ui = visual_harness::Harness::new(
+                    container(gallery.scroll_lab()).padding(12),
+                    Size::new(width, height),
+                    gallery.theme(),
+                );
+                ui.capture_at(0, &format!("gallery-scroll/{scheme}/{mode}"));
+            }
+        }
     }
     #[test]
     #[ignore = "reference suite; run with --ignored"]
