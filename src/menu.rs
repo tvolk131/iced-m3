@@ -14,6 +14,8 @@ use iced::{
 };
 
 use std::{
+    cell::Cell,
+    rc::Rc,
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering},
@@ -106,6 +108,40 @@ enum Trigger<Message> {
     Forward(Message),
 }
 
+enum Anchor {
+    Target,
+    Field {
+        inset: f32,
+        height: f32,
+    },
+    Action {
+        expanded: Rc<Cell<bool>>,
+        visible_height: Option<f32>,
+    },
+}
+impl Anchor {
+    fn bounds(&self, target: Rectangle) -> Rectangle {
+        match *self {
+            Self::Field { inset, height } => Rectangle {
+                y: target.y + inset,
+                height,
+                ..target
+            },
+            // Keep the menu gap relative to the painted split button even
+            // when it has transparent strips for a larger touch target.
+            Self::Action {
+                visible_height: Some(height),
+                ..
+            } if height < target.height => Rectangle {
+                y: target.center_y() - height / 2.,
+                height,
+                ..target
+            },
+            _ => target,
+        }
+    }
+}
+
 /// See the [rendered examples](crate::guide::components::menu).
 pub struct Menu<'a, Message> {
     trigger: Element<'a, Trigger<Message>>,
@@ -115,8 +151,7 @@ pub struct Menu<'a, Message> {
     placement: Placement,
     disabled: bool,
     context: bool,
-    match_width: bool,
-    field_trigger: Option<(f32, f32)>,
+    anchor: Anchor,
     item: bool,
     submenu: bool,
     active: usize,
@@ -355,8 +390,7 @@ fn build<'a, Message: Clone + 'a>(
         placement: Placement::BottomStart,
         disabled: false,
         context,
-        match_width: false,
-        field_trigger: None,
+        anchor: Anchor::Target,
         item: false,
         submenu: false,
         active,
@@ -368,6 +402,24 @@ fn build<'a, Message: Clone + 'a>(
         close_when: None,
     }
 }
+/// A single button owns the popup trigger. Mirror the retained popup state
+/// into the current view for split-button animation and toolbar focus.
+pub(crate) fn action_menu<'a, Message: Clone + 'a>(
+    trigger: Button<'a, ()>,
+    items: impl IntoIterator<Item = MenuItem<'a, Message>>,
+    typography: crate::Typography,
+    expanded: Rc<Cell<bool>>,
+    visible_height: Option<f32>,
+) -> Menu<'a, Message> {
+    let trigger = Element::from(trigger).map(|()| Trigger::Toggle);
+    let mut menu = build(trigger, items, false, typography).placement(Placement::BottomEnd);
+    menu.anchor = Anchor::Action {
+        expanded,
+        visible_height,
+    };
+    menu
+}
+
 pub(crate) fn split_menu<'a, Message: Clone + 'a>(
     items: impl IntoIterator<Item = MenuItem<'a, Message>>,
     typography: crate::Typography,
@@ -403,8 +455,7 @@ pub(crate) fn rich_popup<'a, Message: Clone + 'a>(
         placement: Placement::BottomStart,
         disabled: false,
         context: false,
-        match_width: false,
-        field_trigger: None,
+        anchor: Anchor::Target,
         item: false,
         submenu: false,
         active: 0,
@@ -483,6 +534,9 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Menu<'_, Message> {
         renderer: &Renderer,
         operation: &mut dyn Operation,
     ) {
+        if let Anchor::Action { expanded, .. } = &self.anchor {
+            expanded.set(tree.state.downcast_ref::<State>().popup.open);
+        }
         operation.custom(None, layout.bounds(), tree.state.downcast_mut::<State>());
         if self.disabled || tree.state.downcast_ref::<State>().popup.open {
             crate::focus::without_focus(
@@ -515,6 +569,9 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Menu<'_, Message> {
     ) {
         let state = tree.state.downcast_mut::<State>();
         state.popup.synchronize();
+        if let Anchor::Action { expanded, .. } = &self.anchor {
+            expanded.set(state.popup.open);
+        }
         let motion = state.popup.presence.motion.get();
         state.popup.presence.update_surface(
             state.popup.open,
@@ -776,7 +833,7 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Menu<'_, Message> {
             );
         }
         let mut disabled_theme = theme.clone();
-        if self.disabled && !self.context && !self.item && self.field_trigger.is_none() {
+        if self.disabled && !self.context && !self.item && matches!(self.anchor, Anchor::Target) {
             disabled_theme.colors.primary = crate::theme::alpha(theme.colors.on_surface, 0.38);
             disabled_theme.colors.on_surface = disabled_theme.colors.primary;
             disabled_theme.colors.outline = crate::theme::alpha(theme.colors.on_surface, 0.12);
@@ -865,22 +922,14 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Menu<'_, Message> {
             state.popup.open = false;
             return None;
         }
-        let trigger_bounds = if let Some((inset, height)) = self.field_trigger {
-            Rectangle {
-                y: layout.bounds().y + inset,
-                height,
-                ..layout.bounds()
-            }
-        } else {
-            layout.bounds()
-        };
+        let trigger_bounds = self.anchor.bounds(layout.bounds());
         let anchor = state.context_anchor.unwrap_or(trigger_bounds) + translation;
         Some(overlay::Element::new(Box::new(Anchored {
             content: &mut self.content,
             tree: &mut tree.children[1],
             anchor,
             placement: self.placement,
-            width: if self.match_width {
+            width: if matches!(self.anchor, Anchor::Field { .. }) {
                 self.width.max(anchor.width)
             } else {
                 self.width
@@ -1071,12 +1120,14 @@ impl<'a, Value: Clone + PartialEq + 'a, Message: Clone + 'a> From<Select<'a, Val
                 trigger.supporting_text(text)
             };
         }
-        let field_geometry = (trigger.inset(), trigger.field_height());
+        let anchor = Anchor::Field {
+            inset: trigger.inset(),
+            height: trigger.field_height(),
+        };
         let mut menu = build(trigger.into(), items, false, select.typography)
             .width(select.width)
             .disabled(disabled);
-        menu.match_width = true;
-        menu.field_trigger = Some(field_geometry);
+        menu.anchor = anchor;
         Element::from(menu).map(move |event| match event {
             Selection::Select(value) => {
                 select.handler.as_ref().expect("enabled select handler")(value)

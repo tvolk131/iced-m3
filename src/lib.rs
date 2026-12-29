@@ -164,7 +164,8 @@ pub use variants::{Card, badge_dot, badged, card, rich_tooltip, vertical_divider
 pub use carousel::{Carousel, CarouselVariant, carousel, lazy_carousel};
 
 pub use expressive::{
-    ButtonGroup, FabMenuItem, Toolbar, button_group, fab_menu, split_button, toolbar,
+    ButtonGroup, FabMenu, FabMenuItem, SplitButton, Toolbar, ToolbarAction, action_toolbar,
+    button_group, fab_menu, split_button, toolbar,
 };
 
 pub use loading::{LoadingIndicator, loading_indicator};

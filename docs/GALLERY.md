@@ -29,7 +29,13 @@ wide windows and a detached modal bottom sheet below 900px. Notes survive closin
 reopening. **More → File details in modal sheet** demonstrates a modal side sheet
 on wide windows. The floating **New workspace** action opens a naming dialog and
 updates the gallery's session workspace. **Components → Floating action buttons**
-shows all sizes and colors.
+shows the original sizes and colors.
+
+In **Components → Expressive actions**, change the Create button's size and
+hide its label. Try Save and its separate menu. Pin the workspace and resize
+the window to move trailing tools into the overflow menu. Switch the toolbar
+palette, then open the floating + menu. Scroll through its actions or use
+arrow keys and Escape. The close button stays in place.
 
 **Workspace → Files** also supports search, recent queries, Shared/Pinned filters,
 and a two-handle age range. Search expands into a docked panel or a full-window

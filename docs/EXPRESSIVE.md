@@ -2,8 +2,8 @@
 
 Material 3 design guidance is the target. Official platform implementations supply
 pinned numerical references where the guidance does not specify the algorithm.
-This is the first shared-spring and action-recipe milestone, not a claim of full
-Material 3 Expressive conformance.
+The sections below describe the supported recipes, opt-ins and desktop
+adaptations. Some Expressive variants remain open.
 
 ## Theme defaults and component choices
 
@@ -56,6 +56,8 @@ two layouts. See [sizes, input and layout](https://github.com/tvolk131/iced-m3/b
 `button(label).size(...)` coordinates the container, padding, label typography,
 outline width and rounded-square/pressed corners. `Button::new(content)` accepts
 custom passive content; it does not rewrite that content's font or artwork.
+An ordinary filled button keeps 24px side padding. Explicit
+`.size(ButtonSize::Small)` uses 16px at the same 40px height.
 
 | Size | Height | Label role | Common-button icon | Icon-button icon |
 | --- | ---: | --- | ---: | ---: |
@@ -110,6 +112,77 @@ place. Explicit expansion takes precedence in either builder order. For example,
 `.connected(true).expanded_ratio(0.15)` restores the earlier width animation.
 Both modes retain child state and focus. Custom weights and automatic overflow
 menus remain unsupported.
+
+## Expressive actions
+
+The original `split_button`, `fab_menu`, `extended_fab` and `toolbar`
+constructors keep their default layouts. To opt in across a view, use the
+corresponding methods on `theme.widgets().recipe(Recipe::Expressive)`.
+The standalone builders below let you configure each action separately.
+Wrap the page in `focus::scope` for keyboard traversal.
+
+### Floating actions
+
+[FABs](https://m3.material.io/components/floating-action-button/specs) and
+[extended FABs](https://m3.material.io/components/extended-fab/specs) share
+56, 80 and 96px sizes. Set `.recipe(Recipe::Expressive)` on the extended
+button. `.extended(false)` collapses the label to the matching icon button.
+See [size names, artwork and color roles](https://github.com/tvolk131/iced-m3/blob/master/docs/SHEETS.md#floating-actions).
+
+Use `FabMenu::new(icon, open, toggle, items)` for
+[two to six related actions](https://m3.material.io/components/fab-menu/guidelines).
+Keep the menu mounted at the bottom end. The application owns placement,
+the open flag and dismissal after a choice. The close button uses an accent
+fill and stays 56px across launcher sizes. Items use the matching container
+fill. In a short window the list scrolls in a clipped region above the close
+button. Set `.max_height(...)` to bound the entire menu inside a scrollable.
+Allow at least 120px to see one full item and the close button.
+
+Opening from the keyboard keeps focus on Close. Tab visits enabled items from
+top to bottom, then leaves the menu. Up and Down cycle within it. Enter and
+Space activate the focused action. Escape requests closure while the menu
+has focus. Closing from an item returns focus to the launcher. The desktop
+menu is nonmodal and leaves any scrim or outside-click dismissal to the app.
+
+### Split buttons
+
+`SplitButton::new(label, action, items)` pairs a main action with a menu of
+alternatives. The five [split button sizes](https://m3.material.io/components/split-button/specs)
+use the button heights above, a 2px gap and menu widths of 48, 48, 56, 96 and
+136px. The standalone builder reserves 48px targets by default. On the
+factory set `.target_size(TargetSize::Touch)` for the same reservation.
+The 4px menu gap starts at the visible edge, including with larger targets.
+Keep labels short because a narrow layout reserves the trailing menu first.
+Use `.leading(...)` for passive artwork and `.variant(...)` for both halves.
+
+Each half has its own Tab stop, press state and disable flag. An empty menu
+disables the trailing button. Opening rounds that button and turns the arrow
+inward by 180° with Standard spatial motion. Reduced motion settles immediately.
+Escape dismisses the popup and restores keyboard focus to the trigger.
+
+### Toolbars
+
+Use `toolbar(items).recipe(Recipe::Expressive)` for custom controls and
+`action_toolbar(actions)` for automatic [toolbar overflow](https://m3.material.io/components/toolbars/guidelines).
+Both support `.floating(true)`, `.vertical(true)` and `.vibrant(true)`.
+The standard surface uses the surface-container role. Vibrant uses primary
+container. Custom children retain their own colors. A docked bar fills the
+available width. Place it along the bottom on a screen without bottom
+navigation. Allow a 16px window margin for a horizontal floating bar or
+24px for a vertical one. The application positions any adjacent FAB.
+
+Give the adaptive toolbar a finite width or vertical height. Put high-priority
+actions first. It fits 48px targets into a 64px bar, with 8px floating or
+16px docked end insets. Floating gaps are 4px and docked gaps grow to 32px.
+Trailing actions move into a labeled menu as space runs out. One remaining
+slot holds the menu. Resizing can dismiss it and cancel a pending press.
+The toolbar takes one Tab stop. Arrow keys, Home and End navigate actions
+without stealing editing keys from custom controls.
+
+These measurements use the December 2026 guidance and the
+[AndroidX action tokens](https://github.com/androidx/androidx/tree/bbf94b294788974f0712fe76f3ba0860da8a07cd/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens).
+The app controls any collapse on page scroll. Automatic RTL mirroring and
+native accessibility roles remain open.
 
 ## Motion behavior and coverage
 
@@ -173,9 +246,8 @@ spring comparisons.
 
 Theme-owned typography/shape schemes are available through the
 [theming guide](THEMING.md); Expressive opt-in preserves their overrides.
-Remaining Expressive work includes complete FAB
-and split-button size families, richer toolbar/FAB-menu behavior, current
-navigation variants, and a broader component-by-component fidelity audit.
+Remaining Expressive work includes current navigation variants and a broader
+component-by-component fidelity audit.
 The existing general accessibility, locale and renderer boundaries still apply.
 
 ## Reference profile

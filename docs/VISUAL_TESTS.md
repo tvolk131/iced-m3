@@ -1,7 +1,7 @@
 # Visual regression tests
 
 Every current component family has reference-image coverage. The suite stores
-3,117 PNGs across component states, timed animation frames and gallery
+3,149 PNGs across component states, timed animation frames and gallery
 compositions. These complement the ordinary interaction tests. A passing
 comparison means the rendered pixels match the reviewed reference; it does not
 establish complete Material 3 compliance. This guide owns the current reference
@@ -213,6 +213,7 @@ the family table. The linked guides retain their design sources and adaptations.
 | Report prefix | Distinct scenarios and guide |
 | --- | --- |
 | `sheet-*`, `fab-*`, `gallery-sheets` | Sheet interruption, nested menus, scrolled content and FAB sizes/colors; [sheets and FABs](SHEETS.md) |
+| `expressive-actions`, `gallery-actions` | Extended and collapsed FABs, split targets and arrow rotation, pinned and scrolled FAB menus, adaptive toolbar overflow and the gallery at 320 and 600px. See [Expressive actions](EXPRESSIVE.md#expressive-actions) |
 | `targets` | Compact, 44px and 48px layouts, separate removal focus, detached sheet handle focus and press in light and dark themes |
 | `search-*`, `chip-variants`, `range-slider-*` | Docked/full search, empty/populated queries, independent chip removal and overlapping range handles; [search and filtering](SEARCH.md) |
 | `expressive-sliders`, `gallery-sliders` | Standard, centered and range tracks, focus and movement, and the gallery layout switch at 320px and 640px. See [Expressive sliders](VALUES.md#expressive-sliders). |

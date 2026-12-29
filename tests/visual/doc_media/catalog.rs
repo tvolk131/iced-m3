@@ -79,22 +79,23 @@ doc_examples! {
     }
     fab {
         title: "Floating action button", size: (176.0, 112.0), scale: 2, budget: 350_000,
-        compare: false, animated: true, variants_size: (360.0, 424.0),
+        compare: false, animated: true, variants_size: (360.0, 464.0),
         caption: "Hover, hold, and release the primary action. The icon uses centered SVG artwork at the component's expected size.",
         view: fn view(extended: bool, size: FabSize, disabled: bool) -> Element<'static, Message> {
             let add = widget::svg::Handle::from_memory(br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M11 4h2v7h7v2h-7v7h-2v-7H4v-2h7z"/></svg>"#);
+            let artwork = icon(add).size(size.icon_size());
             let action = if extended {
-                extended_fab(icon(add), "New note")
+                extended_fab(artwork, "New note").recipe(Recipe::Expressive)
             } else {
-                fab(icon(add).size(if size == FabSize::Large { 36 } else { 24 })).size(size)
+                fab(artwork)
             };
-            action.disabled(disabled).on_press(Message::Action).into()
+            action.size(size).disabled(disabled).on_press(Message::Action).into()
         },
         make: |_| view(false, FabSize::Regular, false),
         variants: || widget::column![
-            typography("Small / regular / large", TypeScale::TitleSmall),
-            widget::row![view(false, FabSize::Small, false), view(false, FabSize::Regular, false), view(false, FabSize::Large, false)].spacing(16),
-            typography("Extended", TypeScale::TitleSmall), view(true, FabSize::Regular, false),
+            typography("Regular / medium / large", TypeScale::TitleSmall),
+            widget::row![view(false, FabSize::Regular, false), view(false, FabSize::Medium, false), view(false, FabSize::Large, false)].spacing(16),
+            typography("Extended", TypeScale::TitleSmall), view(true, FabSize::Medium, false),
             typography("Disabled", TypeScale::TitleSmall), view(true, FabSize::Regular, true),
         ].spacing(12).into(),
     }
@@ -515,20 +516,25 @@ doc_examples! {
     }
     split_button {
         title: "Split button", size: (340.0, 240.0), scale: 1, budget: 500_000,
-        compare: false, animated: true, variants_size: (360.0, 190.0),
+        compare: false, animated: true, variants_size: (360.0, 224.0),
         caption: "Hover, hold, and release the primary action. The adjacent arrow owns the separate menu of alternate actions.",
         view: fn view() -> Element<'static, Message> {
-            split_button("Create", Message::Action, [MenuItem::new("From template", Message::Action), MenuItem::new("Blank note", Message::Action)])
+            SplitButton::new("Create", Message::Action, [MenuItem::new("From template", Message::Action), MenuItem::new("Blank note", Message::Action)]).into()
         },
-        make: |_| view(), variants: || view(),
+        make: |_| view(), variants: || widget::column![
+            view(), SplitButton::new("Create", Message::Action, [MenuItem::new("Blank note", Message::Action)])
+                .variant(ButtonVariant::Tonal).size(ButtonSize::Medium)
+        ].spacing(16).into(),
     }
     toolbar {
         title: "Toolbar", size: (360.0, 150.0), scale: 1, budget: 500_000,
         compare: false, animated: true, variants_size: (360.0, 450.0),
         caption: "Hold and release Bold in a floating toolbar. The toolbar groups focus without taking editing keys away from editable children.",
         view: fn view(floating: bool, vertical: bool) -> Element<'static, Message> {
-            toolbar([button("Bold").variant(ButtonVariant::Text).on_press(Message::Action).into(),
-                button("Italic").variant(ButtonVariant::Text).on_press(Message::Action).into()]).floating(floating).vertical(vertical).into()
+            let tool = |label| button(label).variant(ButtonVariant::Text)
+                .padding(0).width(56).target_size(TargetSize::Touch).on_press(Message::Action).into();
+            toolbar([tool("Bold"), tool("Italic")])
+                .recipe(Recipe::Expressive).floating(floating).vertical(vertical).vibrant(floating).into()
         },
         make: |_| view(true, false), variants: || widget::column![view(false, false), view(true, false), view(true, true)].spacing(24).into(),
     }
@@ -538,7 +544,7 @@ doc_examples! {
         caption: "Application state expands and collapses a retained FAB menu. Keep it mounted while closed so its exit can finish.",
         view: fn view(open: bool) -> Element<'static, Message> {
             let add = || icon(widget::svg::Handle::from_memory(br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M11 4h2v7h7v2h-7v7h-2v-7H4v-2h7z"/></svg>"#));
-            fab_menu(add(), open, Message::Toggle(!open), [FabMenuItem::new("New note", add(), Message::Action), FabMenuItem::new("New folder", add(), Message::Action)])
+            FabMenu::new(add(), open, Message::Toggle(!open), [FabMenuItem::new("New note", add(), Message::Action), FabMenuItem::new("New folder", add(), Message::Action)]).into()
         },
         make: |s| view(s.active), variants: || view(true),
     }

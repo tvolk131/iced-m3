@@ -1,7 +1,24 @@
 //! Expressive action compositions, sharing the existing Material interaction layer.
-use crate::{Button, Element, MenuItem, Theme, TypeScale};
-use iced::{Border, Length, widget};
+use crate::{Button, Element, MenuItem, TypeScale};
+use iced::{Length, widget};
+mod fab_menu;
 mod group;
+pub(crate) mod split;
+pub(crate) mod toolbar;
+pub use fab_menu::FabMenu;
+pub use split::SplitButton;
+pub use toolbar::{Toolbar, ToolbarAction, action_toolbar};
+
+/// A row or column of custom controls sharing one Tab stop. Unhandled arrows,
+/// Home and End move focus. Editors and sliders retain their editing keys.
+/// Use [`action_toolbar`] for automatic overflow of labeled actions.
+#[cfg_attr(iced_m3_doc_media, doc = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/generated/toolbar-primary.md")))]
+pub fn toolbar<'a, Message>(
+    items: impl IntoIterator<Item = Element<'a, Message>>,
+) -> Toolbar<'a, Message> {
+    toolbar::slots(items)
+}
+
 /// Actions with coordinated press feedback and optional neighbor compression.
 /// Children keep their widget/focus state while their layout changes.
 /// See the [visual examples and variants](crate::guide::components::button_group).
@@ -131,6 +148,8 @@ impl<'a, Message: Clone + 'a> From<ButtonGroup<'a, Message>> for Element<'a, Mes
         }))
     }
 }
+/// A primary action and a menu using the original compact layout.
+/// Use [`SplitButton::new`] for the Expressive sizes and rotating arrow.
 #[cfg_attr(iced_m3_doc_media, doc = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/generated/split_button-primary.md")))]
 pub fn split_button<'a, Message: Clone + 'a>(
     label: impl widget::text::IntoFragment<'a>,
@@ -161,82 +180,12 @@ pub(crate) fn split_button_with_typography<'a, Message: Clone + 'a>(
     .spacing(2)
     .into()
 }
-/// See the [rendered examples](crate::guide::components::toolbar).
-pub struct Toolbar<'a, Message> {
-    items: Vec<Element<'a, Message>>,
-    floating: bool,
-    vertical: bool,
-}
-/// A row or column of controls sharing one Tab stop. Unhandled arrows/Home/End
-/// move focus; focused editors and sliders retain their editing keys. Tab exits
-/// the group. Defaults to a horizontal, non-floating toolbar.
-#[cfg_attr(iced_m3_doc_media, doc = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/generated/toolbar-primary.md")))]
-pub fn toolbar<'a, Message>(
-    items: impl IntoIterator<Item = Element<'a, Message>>,
-) -> Toolbar<'a, Message> {
-    Toolbar {
-        items: items.into_iter().collect(),
-        floating: false,
-        vertical: false,
-    }
-}
-impl<Message> Toolbar<'_, Message> {
-    pub fn floating(mut self, floating: bool) -> Self {
-        self.floating = floating;
-        self
-    }
-    pub fn vertical(mut self, vertical: bool) -> Self {
-        self.vertical = vertical;
-        self
-    }
-}
-impl<'a, Message: 'a> From<Toolbar<'a, Message>> for Element<'a, Message> {
-    fn from(toolbar: Toolbar<'a, Message>) -> Self {
-        let items: Element<'a, Message> = if toolbar.vertical {
-            widget::Column::with_children(toolbar.items)
-                .spacing(8)
-                .into()
-        } else {
-            widget::Row::with_children(toolbar.items)
-                .spacing(8)
-                .align_y(iced::Alignment::Center)
-                .into()
-        };
-        crate::focus::group(crate::elevation::themed(
-            widget::container(items)
-                .padding(12)
-                .width(if toolbar.floating || toolbar.vertical {
-                    Length::Shrink
-                } else {
-                    Length::Fill
-                })
-                .style(move |theme: &Theme| widget::container::Style {
-                    background: Some(theme.colors.surface_container.into()),
-                    border: Border {
-                        radius: theme.shapes.corners(if toolbar.floating {
-                            crate::ShapeScale::ExtraLargeIncreased
-                        } else {
-                            crate::ShapeScale::None
-                        }),
-                        ..Default::default()
-                    },
-
-                    ..Default::default()
-                }),
-            if toolbar.floating { 3.0 } else { 0.0 },
-            if toolbar.floating {
-                crate::ShapeScale::ExtraLargeIncreased
-            } else {
-                crate::ShapeScale::None
-            },
-        ))
-    }
-}
 /// See the [rendered examples](crate::guide::components::fab_menu).
 pub struct FabMenuItem<'a, Message> {
     label: String,
     icon: Element<'a, Message>,
     action: Message,
+    disabled: bool,
 }
 impl<'a, Message> FabMenuItem<'a, Message> {
     pub fn new(
@@ -248,11 +197,17 @@ impl<'a, Message> FabMenuItem<'a, Message> {
             label: label.into(),
             icon: icon.into(),
             action,
+            disabled: false,
         }
+    }
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
     }
 }
 /// Keep the menu in the tree while closed for exit animation. App messages close
 /// it after choosing an action. Position this composition at the bottom end.
+/// Use [`FabMenu::new`] for a scrolling list and pinned close action.
 #[cfg_attr(iced_m3_doc_media, doc = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/generated/fab_menu-primary.md")))]
 pub fn fab_menu<'a, Message: Clone + 'a>(
     icon: impl Into<Element<'a, Message>>,
@@ -281,6 +236,7 @@ pub(crate) fn fab_menu_with_typography<'a, Message: Clone + 'a>(
         .variant(crate::ButtonVariant::Tonal)
         .height(56)
         .on_press(item.action)
+        .disabled(item.disabled)
         .expressive(true)
         .into()
     }))

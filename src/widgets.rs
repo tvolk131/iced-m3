@@ -44,7 +44,8 @@ impl Theme {
 }
 
 impl Widgets {
-    /// Choose the layout for sliders, fields, selects and selectable chips.
+    /// Choose the layout for sliders, fields, selects, selectable chips,
+    /// extended FABs, FAB menus, split buttons and custom toolbars.
     /// An explicit choice on a component takes precedence.
     pub fn recipe(mut self, recipe: Recipe) -> Self {
         self.recipe = recipe;
@@ -94,6 +95,12 @@ impl Widgets {
         action: Message,
         items: impl IntoIterator<Item = MenuItem<'a, Message>>,
     ) -> Element<'a, Message> {
+        if self.recipe == crate::Recipe::Expressive {
+            return crate::SplitButton::new(label, action, items)
+                .with_typography(self.typography.clone())
+                .target_size(self.target_size)
+                .into();
+        }
         crate::expressive::split_button_with_typography(
             label,
             action,
@@ -109,6 +116,11 @@ impl Widgets {
         toggle: Message,
         items: impl IntoIterator<Item = FabMenuItem<'a, Message>>,
     ) -> Element<'a, Message> {
+        if self.recipe == crate::Recipe::Expressive {
+            return crate::FabMenu::new(icon, open, toggle, items)
+                .with_typography(self.typography.clone())
+                .into();
+        }
         crate::expressive::fab_menu_with_typography(
             icon,
             open,
@@ -118,6 +130,19 @@ impl Widgets {
         )
     }
 
+    pub fn toolbar<'a, Message>(
+        &self,
+        items: impl IntoIterator<Item = Element<'a, Message>>,
+    ) -> crate::Toolbar<'a, Message> {
+        crate::toolbar(items).recipe(self.recipe)
+    }
+    /// Construct adaptive icon actions and use this factory’s menu typography.
+    pub fn action_toolbar<'a, Message: Clone + 'a>(
+        &self,
+        actions: impl IntoIterator<Item = crate::ToolbarAction<'a, Message>>,
+    ) -> crate::Toolbar<'a, Message> {
+        crate::expressive::toolbar::adaptive(actions, self.typography.clone())
+    }
     pub fn rich_tooltip<'a, Message: Clone + 'a>(
         &self,
         trigger: impl Into<Element<'a, Message>>,
@@ -284,6 +309,7 @@ impl Widgets {
 
     pub fn fab<'a, Message: 'a>(&self, icon: impl Into<Element<'a, Message>>) -> Fab<'a, Message> {
         fab(icon)
+            .recipe(self.recipe)
             .with_typography(self.typography.clone())
             .target_size(self.target_size)
     }
@@ -294,6 +320,7 @@ impl Widgets {
         label: impl widget::text::IntoFragment<'a>,
     ) -> Fab<'a, Message> {
         extended_fab(icon, label)
+            .recipe(self.recipe)
             .with_typography(self.typography.clone())
             .target_size(self.target_size)
     }

@@ -91,6 +91,9 @@ struct Gallery {
     high_contrast: bool,
     carousel_index: usize,
     fab_menu_open: bool,
+    expressive_menu_open: bool,
+    action_size: FabSize,
+    vibrant_toolbar: bool,
     extended_action: bool,
     drag_height: f32,
     calendar_month: iced_m3::Date,
@@ -189,6 +192,9 @@ impl Default for Gallery {
             high_contrast: false,
             carousel_index: 0,
             fab_menu_open: false,
+            expressive_menu_open: false,
+            action_size: FabSize::Medium,
+            vibrant_toolbar: true,
             extended_action: true,
             drag_height: 520.0,
             calendar_month: iced_m3::Date::new(2026, 9, 1).unwrap(),
@@ -290,6 +296,9 @@ enum Message {
     HighContrast(bool),
     Carousel(usize),
     FabMenu,
+    ExpressiveMenu,
+    ActionSize(SegmentSelection<FabSize>),
+    VibrantToolbar(bool),
     ExtendedAction(bool),
     SheetHeight(f32),
     Calendar(iced_m3::DateSelection),
@@ -418,6 +427,10 @@ impl Gallery {
             Message::HighContrast(value) => self.high_contrast = value,
             Message::Carousel(index) => self.carousel_index = index,
             Message::FabMenu => self.fab_menu_open = !self.fab_menu_open,
+            Message::ExpressiveMenu => self.expressive_menu_open = !self.expressive_menu_open,
+            Message::ActionSize(SegmentSelection::Single(Some(size))) => self.action_size = size,
+            Message::ActionSize(_) => {}
+            Message::VibrantToolbar(vibrant) => self.vibrant_toolbar = vibrant,
             Message::ExtendedAction(extended) => self.extended_action = extended,
             Message::SheetHeight(height) => self.drag_height = height,
 
@@ -552,6 +565,7 @@ impl Gallery {
             }
             Message::CloseDetails => self.details_open = false,
             Message::NewWorkspace => {
+                self.expressive_menu_open = false;
                 self.dialog_kind = 1;
                 self.new_name.clear();
                 self.creating = true;
@@ -725,6 +739,7 @@ impl Gallery {
             }
             Message::Action(label) => {
                 self.fab_menu_open = false;
+                self.expressive_menu_open = false;
                 self.clicks += 1;
                 self.status = format!("{label} · {} actions", self.clicks);
             }
@@ -1154,6 +1169,7 @@ impl Gallery {
                 self.field_lab(),
                 self.loading_progress(),
                 self.primary_actions(),
+                self.action_lab(),
                 self.chip_variants(),
                 self.modern_components(),
                 self.switch_states(),
@@ -2010,6 +2026,70 @@ impl Gallery {
             ].spacing(24).wrap(),
             button("Show modal side sheet").variant(ButtonVariant::Outlined).on_press(Message::ModalDetails),
         ].spacing(24)).variant(SurfaceVariant::Outlined).into()
+    }
+    fn action_lab(&self) -> Element<'_, Message> {
+        use iced_m3::{FabMenu, FabMenuItem, SplitButton, ToolbarAction, action_toolbar};
+        let size = self.action_size;
+        let create = extended_fab(Icon::Add.sized(size.icon_size()), "Create")
+            .recipe(Recipe::Expressive)
+            .size(size)
+            .extended(self.extended_action)
+            .accent(true)
+            .on_press(Message::NewWorkspace);
+        let save = SplitButton::new(
+            "Save",
+            Message::Action("Save"),
+            [
+                MenuItem::new("Save a copy", Message::Action("Save a copy")),
+                MenuItem::new("Save as template", Message::Action("Save as template")),
+            ],
+        )
+        .variant(ButtonVariant::Tonal);
+        let tools = action_toolbar([
+            ToolbarAction::new("Pin", Icon::Star, Message::Pin).selected(self.pinned),
+            ToolbarAction::new("New workspace", Icon::Add, Message::NewWorkspace),
+            ToolbarAction::new(
+                "Files",
+                Icon::Workspace,
+                Message::WorkspaceTab(WorkspaceTab::Files),
+            ),
+            ToolbarAction::new("Details", Icon::Visibility, Message::ModalDetails),
+            ToolbarAction::new("Activity", Icon::Activity, Message::Page(Page::Activity)),
+            ToolbarAction::new("Settings", Icon::Settings, Message::Page(Page::Settings)),
+        ])
+        .floating(true)
+        .vibrant(self.vibrant_toolbar);
+        let menu = FabMenu::new(
+            Icon::Add,
+            self.expressive_menu_open,
+            Message::ExpressiveMenu,
+            [
+                FabMenuItem::new("New workspace", Icon::Workspace, Message::NewWorkspace),
+                FabMenuItem::new("New folder", Icon::Add, Message::Action("New folder")),
+                FabMenuItem::new("New favorite", Icon::Star, Message::Action("New favorite")),
+            ],
+        )
+        .color(FabColor::Tertiary)
+        .max_height(180.);
+        surface(column![
+            typography("Expressive actions", TypeScale::TitleLarge),
+            segmented_buttons(
+                [
+                    Segment::new(FabSize::Regular, "56 px"),
+                    Segment::new(FabSize::Medium, "80 px"),
+                    Segment::new(FabSize::Large, "96 px"),
+                ],
+                SegmentSelection::Single(Some(size)),
+            )
+            .on_change(Message::ActionSize),
+            checkbox(self.extended_action).label("Show action label").on_toggle(Message::ExtendedAction),
+            row![create, save].align_y(Alignment::Center).spacing(20).wrap(),
+            divider(),
+            checkbox(self.vibrant_toolbar).label("Vibrant toolbar").on_toggle(Message::VibrantToolbar),
+            tools,
+            muted("Narrow the window to move tools into the menu. Scroll the open action list to see more choices.", TypeScale::BodyMedium),
+            container(menu).align_right(Length::Fill).align_bottom(180),
+        ].spacing(16)).variant(SurfaceVariant::Outlined).into()
     }
     fn remember_search(&mut self) {
         let query = self.query.trim().to_owned();
@@ -3768,6 +3848,51 @@ mod tests {
                         width as u32
                     ),
                 );
+            }
+        }
+    }
+    #[test]
+    fn action_lab_keeps_size_and_palette_across_menu_choices() {
+        let mut gallery = Gallery::default();
+        let _ = gallery.update(Message::ActionSize(SegmentSelection::Single(Some(
+            FabSize::Large,
+        ))));
+        let _ = gallery.update(Message::VibrantToolbar(false));
+        let _ = gallery.update(Message::ExpressiveMenu);
+        assert!(gallery.expressive_menu_open && !gallery.fab_menu_open);
+        let _ = gallery.update(Message::Action("New folder"));
+        assert!(!gallery.expressive_menu_open);
+        assert!(gallery.status.contains("New folder"));
+        assert_eq!(gallery.action_size, FabSize::Large);
+        assert!(!gallery.vibrant_toolbar);
+    }
+    #[test]
+    #[ignore = "reference suite; run with --ignored"]
+    fn visual_references_action_gallery() {
+        for dark in [false, true] {
+            for width in [320., 600.] {
+                let narrow = width < 500.;
+                let gallery = Gallery {
+                    dark,
+                    expressive_menu_open: true,
+                    action_size: if narrow {
+                        FabSize::Medium
+                    } else {
+                        FabSize::Large
+                    },
+                    vibrant_toolbar: narrow,
+                    pinned: true,
+                    ..Default::default()
+                };
+                let mut ui = visual_harness::Harness::new(
+                    container(gallery.action_lab()).padding(12),
+                    Size::new(width, if narrow { 836. } else { 756. }),
+                    gallery.theme(),
+                );
+                ui.at(0);
+                ui.frame();
+                let scheme = if dark { "dark" } else { "light" };
+                ui.capture_at(500, &format!("gallery-actions/{scheme}/{width}"));
             }
         }
     }

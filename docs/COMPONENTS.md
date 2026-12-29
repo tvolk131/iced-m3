@@ -33,15 +33,15 @@ Run `cargo xtask doc-media build` for the illustrated reference; see
 | Loading | `loading_indicator()` | Canonical seven-shape morph sequence, optional container and explicit pause |
 | Date/time pickers | `date_picker`, `docked_date_picker`, `date_input`, `time_picker`, `time_input` | App-owned dates/times, single/range dates, calendar/text entry, clock/numeric entry and validation |
 | Carousels | `carousel`, `lazy_carousel` | Fitted keylines, snapping and lazy construction of nearby items; durable item state belongs to the app |
-| Expressive previews | `button_group`, `split_button`, `toolbar`, `fab_menu`, `rich_tooltip` | Action compositions and rich hints; [shared springs, button recipes and group deformation](EXPRESSIVE.md), with remaining variant limits |
+| Action groups and hints | `button_group`, `split_button`, `SplitButton`, `toolbar`, `action_toolbar`, `fab_menu`, `FabMenu`, `rich_tooltip` | [Expressive actions](EXPRESSIVE.md#expressive-actions) with independent split targets, adaptive overflow and scrolling FAB menus |
 | Sheets | `side_sheet(content)`, `bottom_sheet(content)`, `sheet::host(background, sheet)` | Standard/modal side and bottom sheets, optional bottom-sheet handle resizing; reversible entrance/exit motion, scrolling, configurable Escape/outside dismissal and modal input blocking |
-| Floating action buttons | `fab(icon)`, `extended_fab(icon, label)` | Small/regular/large, extended label, four semantic colors, elevated hover and held/release states; controlled action and optional disabled treatment |
+| Floating action buttons | `fab(icon)`, `extended_fab(icon, label)` | 40/56/80/96px, extended label at 56/80/96px, accent and container colors, raised or lowered elevation and optional disabled treatment |
 
 `Button::new` and icon buttons accept passive custom content such as an icon/text row. Interactive child controls are not supported inside a button. Icon buttons provide a centered 24×24px content area. The gallery uses small vector drawings that inherit the button foreground, including disabled/selected colors. The optional `material-symbols` feature supplies the complete pinned catalog of official Google SVGs with typed names; see the [icon guide](ICONS.md) for defaults, licensing and a navigation rail example. Custom SVGs remain supported. Text symbols can appear off-center because their font baseline and line height differ from their visible shape.
 
 For FABs, prefer `fab(icon(svg_handle))` or `extended_fab(icon(svg_handle), "New note")`.
-Supply a 24×24 logical-pixel icon for small, regular and extended FABs, or
-`icon(svg_handle).size(36)` for `FabSize::Large`. The FAB centers the supplied
+Use `icon(svg_handle).size(size.icon_size())` for 24, 28 or 36px artwork
+matching the [chosen size](SHEETS.md#floating-actions). The FAB centers the supplied
 widget's layout box; it does not scale the artwork or correct text-glyph alignment.
 Use centered artwork in a square SVG view box. See the
 [FAB recipe](COOKBOOK.md#sheets-and-primary-actions).

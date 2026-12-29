@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Add `FabSize::Medium` for 80px FABs. **Compatibility** — exhaustive matches
+  on `FabSize` need a new arm. Expressive extended actions support 56, 80 and
+  96px heights. Use `.accent(true)` for solid accent fills.
+- Add `SplitButton` with separately enabled actions and a rotating menu arrow,
+  `FabMenu` with a pinned close button and scrolling actions, and
+  `action_toolbar` with automatic overflow. The original constructors keep
+  their default layouts.
 - Add opt-in Expressive fields, selects and selectable chips. Expressive
   fields keep their label inside the outline. Populated editable fields
   offer a clear action unless a trailing slot or error takes its place.

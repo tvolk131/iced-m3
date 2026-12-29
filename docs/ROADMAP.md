@@ -1,9 +1,9 @@
 # M3 completion sequence
 
-Current Expressive follow-up: [shared springs and action recipes](EXPRESSIVE.md).
+See the [modernization checklist](MODERNIZATION.md) for current work and
+[shared springs and action recipes](EXPRESSIVE.md) for sizing and behavior.
 Earlier checked milestones below record family coverage, not complete Expressive
-fidelity. Theme-owned [typography and rounded shapes](THEMING.md) are available;
-the Expressive guide records remaining FAB, toolbar, slider and navigation work.
+fidelity. Theme-owned [typography and rounded shapes](THEMING.md) are available.
 
 Authorized sequence: adaptive navigation → date/time pickers → remaining variants
 and carousel → visual/Expressive refinement, with keyboard and accessibility work
