@@ -38,6 +38,7 @@ use std::time::Instant;
 mod harness;
 mod reference;
 mod ripple_rendering;
+mod scroll_field;
 mod search;
 mod selection_contracts;
 mod shadow_motion;

@@ -48,9 +48,10 @@ the existing component pages and the 9.8 MB compressed package budget.
 
 ## New controls and release readiness
 
-- [ ] **7. Scroll fields and time picker.** Support wheel and keyboard input,
-  snapping, direct entry, bounded and looping values, and a scroll time picker.
-  Retain the dial and numeric modes.
+- [x] **7. Scroll fields and time picker.** Support wheel and keyboard input,
+  snapping, direct entry and bounded or looping values. Add an inline scroll
+  picker and [Expressive dial and numeric layouts](EXPRESSIVE.md#scroll-fields-and-time-pickers).
+  Preserve the baseline dial and numeric defaults.
 - [ ] **8. Performance.** Defer closed select work, measure retained nodes and
   construction, and benchmark rendering changes on software and GPU paths.
   Check focus, type-ahead, scrolling, dismissals and interrupted animations.

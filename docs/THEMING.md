@@ -89,7 +89,9 @@ it to single and range sliders, [fields](https://github.com/tvolk131/iced-m3/blo
 time inputs, text areas, selects, [selectable chips](https://github.com/tvolk131/iced-m3/blob/master/docs/SEARCH.md#chips),
 extended FABs, FAB menus, split buttons, custom toolbars,
 [adaptive navigation](https://github.com/tvolk131/iced-m3/blob/master/docs/NAVIGATION.md),
-app bars, search, list items and vertical menus.
+app bars, search, list items, vertical menus and the dial and numeric layouts
+of `time_picker`. The new `scroll_field` and `scroll_time_picker` use Expressive
+geometry with either recipe. They inherit the factory's typography.
 For [adaptive icon actions](https://github.com/tvolk131/iced-m3/blob/master/docs/EXPRESSIVE.md#expressive-actions),
 `widgets.action_toolbar(...)` starts with Expressive geometry and uses the
 factory's typography for menu labels.

@@ -432,8 +432,20 @@ impl Widgets {
         date_picker(month, selection).with_typography(self.typography.clone())
     }
 
+    pub fn scroll_field<'a, Value: ToString + 'a, Message>(
+        &self,
+        options: impl IntoIterator<Item = Value>,
+        selected: Value,
+    ) -> crate::ScrollField<'a, Value, Message> {
+        crate::scroll_field(options, selected).with_typography(self.typography.clone())
+    }
     pub fn time_picker<'a, Message>(&self, value: Time, part: TimePart) -> TimePicker<'a, Message> {
-        time_picker(value, part).with_typography(self.typography.clone())
+        time_picker(value, part)
+            .recipe(self.recipe)
+            .with_typography(self.typography.clone())
+    }
+    pub fn scroll_time_picker<'a, Message>(&self, value: Time) -> TimePicker<'a, Message> {
+        crate::scroll_time_picker(value).with_typography(self.typography.clone())
     }
 
     pub fn snackbar<Message>(&self, text: impl Into<String>) -> Snackbar<Message> {

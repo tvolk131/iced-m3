@@ -5,6 +5,7 @@ Every Rust example on this page is compiled by `cargo test --doc`; the page is
 also included under `guide::cookbook` in the generated API documentation.
 
 - [Value controls and progress](#value-controls-and-progress)
+- [Scroll fields and time entry](#scroll-fields-and-time-entry)
 - [Editing a form](#editing-a-form)
 - [Sheets and primary actions](#sheets-and-primary-actions)
 - [Navigation and lists](#navigation-and-list-composition)
@@ -100,6 +101,50 @@ fn mixer(theme: &Theme, balance: f32, band: (f32, f32)) -> Element<'static, Mess
     ].spacing(16))
 }
 ```
+
+## Scroll fields and time entry
+
+This meeting editor combines looping hours and minutes with a finite list
+of durations. The numeric view keeps incomplete drafts separate from the
+selected time. Mount the view inside your application's `focus::scope`.
+
+```rust
+use iced_m3::{Element, Time, TypeScale, scroll_field, scroll_time_picker, typography};
+
+#[derive(Clone)]
+enum Message {
+    Time(Time),
+    Duration(u8),
+    ToggleEntry,
+    Hour(String),
+    Minute(String),
+    Period(bool),
+}
+
+fn meeting(
+    time: Time, minutes: u8, typing: bool, hour: &str, minute: &str, pm: bool,
+) -> Element<'static, Message> {
+    iced::widget::column![
+        typography("Start time", TypeScale::LabelLarge),
+        scroll_time_picker(time)
+            .on_change(Message::Time)
+            .input_mode(typing)
+            .on_toggle_input(Message::ToggleEntry)
+            .hour_input(hour, Message::Hour)
+            .minute_input(minute, Message::Minute)
+            .input_period(pm, Message::Period),
+        typography("Duration in minutes", TypeScale::LabelLarge),
+        scroll_field((15..=90).step_by(15), minutes).on_change(Message::Duration),
+    ].spacing(8).into()
+}
+```
+
+When entering numeric mode, initialize the drafts from `time.hour12()`,
+`time.minute()` and `time.is_pm()`. Handle the three draft messages as edits.
+On `Message::Time`, store the time, synchronize the drafts and leave numeric
+mode. In 24-hour mode use `.format24(true)` and initialize from `time.hour()`.
+For a dial, use `time_picker(time, part)` with `.on_part(...)` in the same
+position and keep the same draft handlers.
 
 ## Editing a form
 

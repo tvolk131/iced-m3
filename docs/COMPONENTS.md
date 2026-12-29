@@ -31,7 +31,8 @@ Run `cargo xtask doc-media build` for the illustrated reference; see
 | Segmented buttons | `segmented_buttons(items, selection)` | Controlled single/multiple selection, optional icons replaced by checks, connected outlines and animated selection colors |
 | Progress | `linear_progress(value)`, `circular_progress(value)` | Fractions in 0..=1, buffering, color cycles, indeterminate motion, wavy variants and pause; hidden indicators stop requesting frames |
 | Loading | `loading_indicator()` | Canonical seven-shape morph sequence, optional container and explicit pause |
-| Date/time pickers | `date_picker`, `docked_date_picker`, `date_input`, `time_picker`, `time_input` | App-owned dates/times, single/range dates, calendar/text entry, clock/numeric entry and validation |
+| Scroll fields | `scroll_field(options, selected)`, `ScrollFieldSize` | [Finite and looping lists](EXPRESSIVE.md#scroll-fields-and-time-pickers), snapping, keyboard, direct editing and text completion |
+| Date/time pickers | `date_picker`, `docked_date_picker`, `date_input`, `time_picker`, `scroll_time_picker`, `time_input` | App-owned dates/times, single/range dates, calendar/text entry, 12/24-hour wheels, dial and validated numeric entry |
 | Carousels | `carousel`, `lazy_carousel` | Fitted keylines, snapping and lazy construction of nearby items; durable item state belongs to the app |
 | Action groups and hints | `button_group`, `split_button`, `SplitButton`, `toolbar`, `action_toolbar`, `fab_menu`, `FabMenu`, `rich_tooltip` | [Expressive actions](EXPRESSIVE.md#expressive-actions) with independent split targets, adaptive overflow and scrolling FAB menus |
 | Sheets | `side_sheet(content)`, `bottom_sheet(content)`, `sheet::host(background, sheet)` | Standard/modal side and bottom sheets, optional bottom-sheet handle resizing; reversible entrance/exit motion, scrolling, configurable Escape/outside dismissal and modal input blocking |

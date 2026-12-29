@@ -51,6 +51,61 @@ Both single and range sliders support five sizes, vertical tracks and one
 active value indicator. The gallery's **Slider layouts** switch compares the
 two layouts. See [sizes, input and layout](https://github.com/tvolk131/iced-m3/blob/master/docs/VALUES.md#expressive-sliders).
 
+## Scroll fields and time pickers
+
+Use `scroll_field(options, selected)` for short lists of distinct choices.
+The application stores the selection and rebuilds with the value from
+`.on_change(...)`. Omitting that callback, disabling the control or supplying
+an empty list or missing selection makes it inert. Prefer short, unique
+labels. Use `.format(...)` for display and direct entry, including zero padding.
+
+| Size | Typical content | Minimum width |
+| --- | --- | ---: |
+| `Small` (default) | 1–2 digits | 100px |
+| `Medium` | 3 digits | 144px |
+| `Large` | 4 digits | 186px |
+
+At the default type scale a 120px surface sits in a 144px interaction area.
+Each partly visible neighbor has a 48px target. The field measures its labels
+and can grow with the type scale. Use `.width(...)` and `.height(...)` to
+constrain it or fill available space. Height includes the extended targets.
+Keep enough room for three targets and the error line below. Label adjacent
+fields with their units.
+
+- Scroll the mouse wheel, drag vertically or tap a neighbor. Dragging previews
+  the choices and publishes the nearest choice on release. Wheel fractions
+  accumulate. At a finite endpoint, scrolling outward passes to the parent.
+  Use `.looping(true)` to wrap in both directions.
+- In `focus::scope`, Tab to the field. Up and Down move one step. Home and
+  End select the endpoints. Type, tap the center or press Enter or Space to
+  edit. Text prefixes complete to a matching label. Press Enter to accept a
+  match. An invalid value stays editable. Escape or leaving the field
+  discards an unfinished edit.
+- Snapping follows the theme motion settings. Reduced motion lands directly
+  on the selected row.
+
+Use `scroll_time_picker(time)` for inline time selection. Hours and minutes
+loop independently. Changing 59 to 00 keeps the same hour. In 12-hour mode
+the period changes only through AM/PM. Tab reaches the period group once.
+Arrow keys move focus inside it and Enter or Space activates the choice.
+Use `.format24(true)` for a 00–23 hour wheel without a period group.
+
+For a dial, choose `time_picker(time, part).recipe(Recipe::Expressive)`.
+The 24-hour face has 00–11 outside and 12–23 inside. Right and Down move
+clockwise, Left and Up counterclockwise. Releasing the hour hand or pressing
+Enter on the hour dial requests the minute part through `.on_part(...)`.
+The Expressive dial omits the default heading. Supply `.title(...)` to add
+one. Choose `.horizontal(true)` when the host has at least 560px of width.
+
+Supply a keyboard toggle and the draft callbacks for both pickers, as in the
+[cookbook](https://github.com/tvolk131/iced-m3/blob/master/docs/COOKBOOK.md#scroll-fields-and-time-entry).
+The app chooses the clock format, mode and dialog host. For transactional
+editing, point `.on_change(...)` at a temporary time and supply
+`.on_confirm(...)` and `.on_cancel(...)`. These actions add a frame to
+inline pickers. The app decides when to dismiss the dialog and discard the
+draft. Numeric entry validates both parts before OK, Apply or Enter can
+submit. With no confirmation callback, a valid submission uses `.on_change`.
+
 ## Action recipes
 
 `button(label).size(...)` coordinates the container, padding, label typography,

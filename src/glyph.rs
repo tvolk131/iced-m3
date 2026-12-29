@@ -18,6 +18,7 @@ pub(crate) enum Glyph {
     Keyboard,
     Error,
     Clear,
+    Scroll,
 }
 impl<Message> Widget<Message, Theme, Renderer> for Glyph {
     fn size(&self) -> Size<Length> {
@@ -50,7 +51,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Glyph {
         let Some(clip) = layout.bounds().intersection(viewport) else {
             return;
         };
-        static HANDLES: std::sync::OnceLock<[Handle; 13]> = std::sync::OnceLock::new();
+        static HANDLES: std::sync::OnceLock<[Handle; 14]> = std::sync::OnceLock::new();
         let handles = HANDLES.get_or_init(|| [
             "M4 12 L9 17 L20 6",
             "M6 6 L18 18 M18 6 L6 18",
@@ -65,6 +66,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Glyph {
             "M2 5 H22 V19 H2 Z M5 9 H7 M11 9 H13 M17 9 H19 M5 12 H7 M11 12 H13 M17 12 H19 M7 16 H17",
             "M22 12 A10 10 0 1 1 2 12 A10 10 0 1 1 22 12 M12 7 V13 M12 17 V17.1",
             "M22 12 A10 10 0 1 1 2 12 A10 10 0 1 1 22 12 M8 8 L16 16 M8 16 L16 8",
+            "M8 6 L12 2 L16 6 M8 18 L12 22 L16 18 M4 10 H20 V14 H4 Z",
         ].map(|path| Handle::from_memory(format!("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='{path}' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/></svg>").into_bytes())));
         let index = match self {
             Self::Check => 0,
@@ -80,6 +82,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Glyph {
             Self::Keyboard => 10,
             Self::Error => 11,
             Self::Clear => 12,
+            Self::Scroll => 13,
         };
         renderer.draw_svg(
             crate::icon::tinted(handles[index].clone(), style.text_color),

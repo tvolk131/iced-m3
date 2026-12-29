@@ -15,6 +15,22 @@ The following changes supersede the September findings below.
   adaptive destinations, a 96px rail, segmented lists, grouped multi-select
   menus and [contained search](SEARCH.md#contained-search). Menu targets
   have a 48px minimum. Cascading panels retain desktop focus feedback.
+- [Scroll fields](https://m3.material.io/components/scroll-fields/specs)
+  follow the [written sizing guidance](https://m3.material.io/components/scroll-fields/guidelines)
+  for 100, 144 and 186px minimum widths. The medium diagram labels the width
+  120dp. We used the 144dp guideline. The [48dp neighbor targets](https://m3.material.io/components/scroll-fields/accessibility)
+  extend beyond the cropped ink. These comparisons use Google's December 17,
+  2026 content revision.
+- [Time picker specs](https://m3.material.io/components/time-pickers/specs)
+  and [usage](https://m3.material.io/components/time-pickers/guidelines)
+  inform the [Expressive layouts](EXPRESSIVE.md#scroll-fields-and-time-pickers).
+  The app supplies the locale preference, mode toggle and modal host. The
+  gallery displays a dial in place to compare layouts. Prefer a modal for
+  the dial in an application. Between five-minute marks a tonal selector
+  keeps the partly covered digits legible and a primary dot marks the
+  exact minute. The dial uses continuous angular hit testing,
+  with one keyboard stop for the face. Separate accessible nodes for every
+  mark, automatic RTL and platform accessibility integration remain open.
 - [App bars](https://m3.material.io/components/app-bars/overview) use fill for
   scroll separation. [List items](https://m3.material.io/components/lists/specs)
   align at the top at three rendered lines or 88px. Both use the

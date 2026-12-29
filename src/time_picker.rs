@@ -1,5 +1,7 @@
 //! Controlled time pickers. Values are local wall-clock times without a timezone.
-use crate::{ButtonVariant, Element, TextField, Theme, TypeScale, focus, text_field};
+mod expressive;
+use crate::pointer::{Phase, Pointer, gesture};
+use crate::{ButtonVariant, Element, Recipe, TextField, Theme, TypeScale, focus, text_field};
 use iced::advanced::{
     Clipboard, Layout, Shell, Widget, layout, renderer,
     widget::{Operation, Tree, tree},
@@ -96,7 +98,10 @@ pub struct TimePicker<'a, Message> {
     value: Time,
     part: TimePart,
     format24: bool,
-    title: String,
+    title: Option<String>,
+    recipe: Recipe,
+    scroll: bool,
+    horizontal: bool,
     on_change: Option<Box<dyn Fn(Time) -> Message + 'a>>,
     on_confirm: Option<Box<dyn Fn(Time) -> Message + 'a>>,
     on_cancel: Option<Message>,
@@ -114,7 +119,10 @@ pub fn time_picker<'a, Message>(value: Time, part: TimePart) -> TimePicker<'a, M
         value,
         part,
         format24: false,
-        title: "Select time".into(),
+        title: None,
+        recipe: Recipe::Baseline,
+        scroll: false,
+        horizontal: false,
         on_change: None,
         on_confirm: None,
         on_cancel: None,
@@ -126,7 +134,32 @@ pub fn time_picker<'a, Message>(value: Time, part: TimePart) -> TimePicker<'a, M
         input_period: None,
     }
 }
+/// Inline Expressive picker with independently looping hour and minute fields.
+/// Supply `.on_change(...)` to enable selection. The center of either wheel
+/// accepts direct entry. For a separate numeric view, provide the draft
+/// callbacks, `.input_mode(...)` and `.on_toggle_input(...)`.
+/// See the [time picker examples](crate::guide::components::time_picker).
+pub fn scroll_time_picker<'a, Message>(value: Time) -> TimePicker<'a, Message> {
+    TimePicker {
+        scroll: true,
+        recipe: Recipe::Expressive,
+        ..time_picker(value, TimePart::Hour)
+    }
+}
+
 impl<'a, Message> TimePicker<'a, Message> {
+    /// Choose the baseline or Expressive dial and numeric entry. Scroll
+    /// pickers always use the Expressive layout.
+    pub fn recipe(mut self, recipe: Recipe) -> Self {
+        self.recipe = recipe;
+        self
+    }
+    /// Place an Expressive clock beside the hour and minute controls.
+    /// Allow at least 560px for this arrangement.
+    pub fn horizontal(mut self, horizontal: bool) -> Self {
+        self.horizontal = horizontal;
+        self
+    }
     pub(crate) fn with_typography(mut self, typography: crate::Typography) -> Self {
         self.typography = typography;
         self
@@ -145,7 +178,7 @@ impl<'a, Message> TimePicker<'a, Message> {
         self
     }
 
-    /// Switch between the dial and numeric entry. Draft text remains caller-owned.
+    /// Switch between the dial or wheels and numeric entry. Draft text remains caller-owned.
     pub fn input_mode(mut self, input: bool) -> Self {
         self.input_mode = input;
         self
@@ -201,7 +234,7 @@ impl<'a, Message> TimePicker<'a, Message> {
         };
         Time::new(hour, minute)
     }
-    /// Called on dial/period changes, or valid numeric submission without `on_confirm`.
+    /// Called on dial, wheel or period changes, or valid numeric submission without `on_confirm`.
     /// Message construction is deferred until that interaction.
     pub fn on_change(mut self, f: impl Fn(Time) -> Message + 'a) -> Self {
         self.on_change = Some(Box::new(f));
@@ -217,7 +250,7 @@ impl<'a, Message> TimePicker<'a, Message> {
         self
     }
     pub fn title(mut self, title: impl Into<String>) -> Self {
-        self.title = title.into();
+        self.title = Some(title.into());
         self
     }
 }
@@ -241,6 +274,9 @@ impl<'a, Message: Clone + 'a> From<TimePicker<'a, Message>> for Element<'a, Mess
             part,
             format24,
             title,
+            recipe,
+            scroll,
+            horizontal,
             on_change,
             on_confirm,
             on_cancel,
@@ -263,6 +299,9 @@ impl<'a, Message: Clone + 'a> From<TimePicker<'a, Message>> for Element<'a, Mess
             part,
             format24,
             title,
+            recipe,
+            scroll,
+            horizontal,
             input_mode,
             on_change: on_change.as_ref().map(|_| Box::new(Action::Change) as _),
             on_confirm: on_confirm.as_ref().map(|_| Box::new(Action::Confirm) as _),
@@ -287,7 +326,10 @@ impl<'a, Message: Clone + 'a> From<TimePicker<'a, Message>> for Element<'a, Mess
 }
 impl<'a, Message: Clone + 'a> TimePicker<'a, Message> {
     fn into_view(self) -> Element<'a, Message> {
-        let picker = self;
+        let mut picker = self;
+        if picker.scroll || picker.recipe == Recipe::Expressive {
+            return expressive::view(picker);
+        }
         let widgets = picker.typography.widgets();
         if picker.input_mode {
             return numeric_picker(picker);
@@ -347,63 +389,14 @@ impl<'a, Message: Clone + 'a> TimePicker<'a, Message> {
                     .map(|f| f(picker.value.with_period(true))),
             ));
         }
-        let labels = (0..if picker.format24 && picker.part == TimePart::Hour {
-            24
-        } else {
-            12
-        })
-            .map(|i| {
-                let value = if picker.part == TimePart::Minute {
-                    i * 5
-                } else if i == 0 {
-                    12
-                } else if i == 12 {
-                    0
-                } else {
-                    i
-                };
-                let selected = if picker.part == TimePart::Minute {
-                    picker.value.minute == value as u8
-                } else if picker.format24 {
-                    picker.value.hour == value as u8
-                } else {
-                    picker.value.hour12() == value as u8
-                };
-                widgets
-                    .typography(
-                        if picker.part == TimePart::Minute {
-                            format!("{value:02}")
-                        } else {
-                            value.to_string()
-                        },
-                        if i >= 12 {
-                            TypeScale::BodyMedium
-                        } else {
-                            TypeScale::BodyLarge
-                        },
-                    )
-                    .style(move |theme: &Theme| widget::text::Style {
-                        color: Some(if selected {
-                            theme.colors.on_primary
-                        } else {
-                            theme.colors.on_surface
-                        }),
-                    })
-                    .into()
-            })
-            .collect();
-        let clock: Element<'a, Message> = Element::new(Clock {
-            value: picker.value,
-            part: picker.part,
-            format24: picker.format24,
-            on_change: picker.on_change,
-            on_part: picker.on_part,
-            labels,
-        });
+        let clock = clock(&mut picker);
         let mut content = widget::column![
             widget::column![
                 widgets
-                    .typography(picker.title, TypeScale::LabelMedium)
+                    .typography(
+                        picker.title.unwrap_or_else(|| "Select time".into()),
+                        TypeScale::LabelMedium
+                    )
                     .style(|theme: &Theme| {
                         widget::text::Style {
                             color: Some(theme.colors.on_surface_variant),
@@ -461,6 +454,68 @@ impl<'a, Message: Clone + 'a> TimePicker<'a, Message> {
             })
             .into()
     }
+}
+fn clock<'a, Message: Clone + 'a>(picker: &mut TimePicker<'a, Message>) -> Element<'a, Message> {
+    let expressive = picker.recipe == Recipe::Expressive;
+    let widgets = picker.typography.widgets();
+    let labels = (0..if picker.format24 && picker.part == TimePart::Hour {
+        24
+    } else {
+        12
+    })
+        .map(|i| {
+            let value = if picker.part == TimePart::Minute {
+                i * 5
+            } else if expressive && picker.format24 {
+                i
+            } else if i == 0 {
+                12
+            } else if i == 12 {
+                0
+            } else {
+                i
+            };
+            let selected = if picker.part == TimePart::Minute {
+                picker.value.minute == value as u8
+            } else if picker.format24 {
+                picker.value.hour == value as u8
+            } else {
+                picker.value.hour12() == value as u8
+            };
+            widgets
+                .typography(
+                    if picker.part == TimePart::Minute
+                        || (expressive && picker.format24 && value == 0)
+                    {
+                        format!("{value:02}")
+                    } else {
+                        value.to_string()
+                    },
+                    if i >= 12 {
+                        TypeScale::BodyMedium
+                    } else {
+                        TypeScale::BodyLarge
+                    },
+                )
+                .style(move |theme: &Theme| widget::text::Style {
+                    color: Some(if selected {
+                        theme.colors.on_primary
+                    } else {
+                        theme.colors.on_surface
+                    }),
+                })
+                .into()
+        })
+        .collect();
+    Element::new(Clock {
+        value: picker.value,
+        part: picker.part,
+        format24: picker.format24,
+        expressive,
+        on_change: picker.on_change.take(),
+        on_part: picker.on_part.take(),
+        labels,
+    })
 }
 // One outer outline and one shared divider, including the selected half.
 fn period_selector<'a, Message: Clone + 'a>(
@@ -568,6 +623,27 @@ fn mode_toggle<'a, Message: Clone + 'a>(
         )
         .into()
 }
+fn valid_part(text: &str, part: TimePart, format24: bool) -> bool {
+    number(text).is_ok_and(|n| match part {
+        TimePart::Minute => n < 60,
+        TimePart::Hour if format24 => n < 24,
+        TimePart::Hour => (1..=12).contains(&n),
+    })
+}
+fn error_text<'a>(typography: &crate::Typography, format24: bool) -> widget::Text<'a, Theme> {
+    typography
+        .text(
+            if format24 {
+                "Enter hours 00–23 and minutes 00–59"
+            } else {
+                "Enter hours 01–12 and minutes 00–59"
+            },
+            TypeScale::BodySmall,
+        )
+        .style(|theme: &Theme| widget::text::Style {
+            color: Some(theme.colors.error),
+        })
+}
 fn numeric_picker<'a, Message: Clone + 'a>(
     picker: TimePicker<'a, Message>,
 ) -> Element<'a, Message> {
@@ -590,16 +666,15 @@ fn numeric_picker<'a, Message: Clone + 'a>(
         |label, draft: Option<(String, Box<dyn Fn(String) -> Message + 'a>)>, fallback: u8| {
             let (value, handler) =
                 draft.map_or_else(|| (format!("{fallback:02}"), None), |(s, f)| (s, Some(f)));
-            let invalid = number(&value).is_err()
-                || number(&value).is_ok_and(|n| {
-                    if label == "Minute" {
-                        n > 59
-                    } else if picker.format24 {
-                        n > 23
-                    } else {
-                        !(1..=12).contains(&n)
-                    }
-                });
+            let invalid = !valid_part(
+                &value,
+                if label == "Minute" {
+                    TimePart::Minute
+                } else {
+                    TimePart::Hour
+                },
+                picker.format24,
+            );
             let input = widget::text_input("", &value)
                 .font(picker.typography.style(TypeScale::DisplayLarge).font)
                 .size(picker.typography.style(TypeScale::DisplayLarge).size)
@@ -683,7 +758,10 @@ fn numeric_picker<'a, Message: Clone + 'a>(
     }
     let mut content = widget::column![
         widgets
-            .typography(picker.title, TypeScale::LabelMedium)
+            .typography(
+                picker.title.unwrap_or_else(|| "Select time".into()),
+                TypeScale::LabelMedium
+            )
             .style(|theme: &Theme| {
                 widget::text::Style {
                     color: Some(theme.colors.on_surface_variant),
@@ -693,20 +771,7 @@ fn numeric_picker<'a, Message: Clone + 'a>(
     ]
     .spacing(12);
     if valid.is_err() {
-        content = content.push(
-            widgets
-                .typography(
-                    if picker.format24 {
-                        "Enter hours 00–23 and minutes 00–59"
-                    } else {
-                        "Enter hours 01–12 and minutes 00–59"
-                    },
-                    TypeScale::BodySmall,
-                )
-                .style(|theme: &Theme| widget::text::Style {
-                    color: Some(theme.colors.error),
-                }),
-        );
+        content = content.push(error_text(&picker.typography, picker.format24));
     }
     let mut actions = widget::row![];
     if let Some(message) = picker.on_toggle_input {
@@ -768,6 +833,7 @@ pub fn time_input<'a, Message: Clone + 'a>(label: &str, value: &str) -> TextFiel
     }
 }
 struct Clock<'a, Message> {
+    expressive: bool,
     value: Time,
     part: TimePart,
     format24: bool,
@@ -778,7 +844,7 @@ struct Clock<'a, Message> {
 #[derive(Default)]
 struct State {
     focus: focus::Focus,
-    dragging: bool,
+    drag: Option<Pointer>,
     last: Option<Time>,
     hand: std::cell::RefCell<Option<((Time, TimePart, bool), iced::advanced::svg::Handle)>>,
 }
@@ -804,7 +870,11 @@ impl<Message> Clock<'_, Message> {
             let mut hour = (fraction * 12.0).round() as u8 % 12;
             if self.format24 {
                 let inner = dx.hypot(dy) < bounds.width * 0.335;
-                if inner {
+                if self.expressive {
+                    if inner {
+                        hour += 12;
+                    }
+                } else if inner {
                     if hour != 0 {
                         hour += 12;
                     }
@@ -894,7 +964,43 @@ impl<Message> Widget<Message, Theme, Renderer> for Clock<'_, Message> {
             return;
         };
         let state = t.state.downcast_mut::<State>();
-        let mut update = false;
+        if let Some((pointer, phase)) = gesture(event, cursor) {
+            let position = match phase {
+                Phase::Start(p)
+                    if state.drag.is_none() && l.bounds().contains(p) && viewport.contains(p) =>
+                {
+                    state.drag = Some(pointer);
+                    state.focus.focused = true;
+                    state.focus.visible = false;
+                    state.last = None;
+                    p
+                }
+                Phase::Move(p) if state.drag == Some(pointer) => p,
+                Phase::End(p) if state.drag == Some(pointer) => {
+                    state.drag = None;
+                    p
+                }
+                Phase::Lost if state.drag == Some(pointer) => {
+                    state.drag = None;
+                    return;
+                }
+                _ => return,
+            };
+            let value = self.picked(position, l.bounds());
+            if state.last != Some(value) {
+                shell.publish(change(value));
+                state.last = Some(value);
+            }
+            if state.drag.is_none()
+                && self.part == TimePart::Hour
+                && let Some(part) = &self.on_part
+            {
+                shell.publish(part(TimePart::Minute));
+            }
+            shell.capture_event();
+            shell.request_redraw();
+            return;
+        }
         match event {
             Event::Keyboard(keyboard::Event::KeyPressed {
                 key: keyboard::Key::Named(key),
@@ -902,6 +1008,17 @@ impl<Message> Widget<Message, Theme, Renderer> for Clock<'_, Message> {
             }) if state.focus.focused => {
                 use keyboard::key::Named;
                 let next = match key {
+                    Named::ArrowDown if self.expressive => Some(self.value.adjust(self.part, 1)),
+                    Named::ArrowUp if self.expressive => Some(self.value.adjust(self.part, -1)),
+                    Named::Enter | Named::Space
+                        if self.expressive && self.part == TimePart::Hour =>
+                    {
+                        if let Some(part) = &self.on_part {
+                            shell.publish(part(TimePart::Minute));
+                            shell.capture_event();
+                        }
+                        None
+                    }
                     Named::ArrowLeft | Named::ArrowDown => Some(self.value.adjust(self.part, -1)),
                     Named::ArrowRight | Named::ArrowUp => Some(self.value.adjust(self.part, 1)),
                     Named::Home => Some(match self.part {
@@ -927,46 +1044,18 @@ impl<Message> Widget<Message, Theme, Renderer> for Clock<'_, Message> {
                     _ => None,
                 };
                 if let Some(next) = next {
+                    // Like the 12-hour wheel, leave period changes to AM/PM.
+                    let next = if self.expressive && !self.format24 {
+                        next.with_period(self.value.is_pm())
+                    } else {
+                        next
+                    };
                     shell.publish(change(next));
                     shell.capture_event();
                 }
             }
-            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
-                if cursor.is_over(l.bounds()) && cursor.is_over(*viewport) =>
-            {
-                state.dragging = true;
-                state.focus.focused = true;
-                state.focus.visible = false;
-                state.last = None;
-                update = true;
-            }
-            Event::Mouse(mouse::Event::CursorMoved { .. }) if state.dragging => update = true,
-            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) if state.dragging => {
-                state.dragging = false;
-                update = true;
-            }
-            Event::Window(window::Event::Unfocused) | Event::Mouse(mouse::Event::CursorLeft) => {
-                state.dragging = false;
-                state.last = None;
-            }
+            Event::Window(window::Event::Unfocused) => state.drag = None,
             _ => {}
-        }
-        if update {
-            if let Some(p) = cursor.position() {
-                let value = self.picked(p, l.bounds());
-                if state.last != Some(value) {
-                    shell.publish(change(value));
-                    state.last = Some(value);
-                }
-            }
-            if !state.dragging
-                && self.part == TimePart::Hour
-                && let Some(part) = &self.on_part
-            {
-                shell.publish(part(TimePart::Minute));
-            }
-            shell.capture_event();
-            shell.request_redraw();
         }
     }
     fn draw(
@@ -988,7 +1077,11 @@ impl<Message> Widget<Message, Theme, Renderer> for Clock<'_, Message> {
         let center = bounds.center();
         let inner = self.format24
             && self.part == TimePart::Hour
-            && (self.value.hour == 0 || self.value.hour > 12);
+            && if self.expressive {
+                self.value.hour >= 12
+            } else {
+                self.value.hour == 0 || self.value.hour > 12
+            };
         let radius = bounds.width * if inner { 0.265625 } else { 0.40625 };
         let fraction = if self.part == TimePart::Hour {
             (self.value.hour % 12) as f32 / 12.0
@@ -997,14 +1090,92 @@ impl<Message> Widget<Message, Theme, Renderer> for Clock<'_, Message> {
         };
         let selected = point(center, radius, fraction);
         let state = t.state.downcast_ref::<State>();
-        r.with_layer(clip,|r|{
-            r.fill_quad(renderer::Quad{bounds,border:Border{radius:(bounds.width/2.0).into(),color:theme.colors.primary,width:if state.focus.focused&&state.focus.visible{2.0}else{0.0}},..Default::default()},theme.colors.surface_container_highest);
-            let key=(self.value,self.part,self.format24);let mut hand=state.hand.borrow_mut();
-            if hand.as_ref().is_none_or(|(old,_)|*old!=key){let end=point(Point::new(128.0,128.0),if inner{68.0}else{104.0},fraction);*hand=Some((key,Handle::from_memory(format!("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'><path d='M128 128 L{} {}' stroke='black' stroke-width='2'/></svg>",end.x,end.y).into_bytes())));}
-            r.draw_svg(Svg::from(&hand.as_ref().unwrap().1).color(theme.colors.primary),bounds,clip);
-            for (p,radius) in [(center,4.0),(selected,24.0)]{r.fill_quad(renderer::Quad{bounds:Rectangle::new(Point::new(p.x-radius,p.y-radius),Size::new(radius*2.0,radius*2.0)),border:Border{radius:radius.into(),..Default::default()},..Default::default()},theme.colors.primary);}
-            for (i,label) in self.labels.iter().enumerate(){label.as_widget().draw(&t.children[i],r,theme,style,l.child(i),c,&clip);}
-            if self.part==TimePart::Minute&&!self.value.minute.is_multiple_of(5){r.fill_quad(renderer::Quad{bounds:Rectangle::new(Point::new(selected.x-2.0,selected.y-2.0),Size::new(4.0,4.0)),border:Border{radius:2.0.into(),..Default::default()},..Default::default()},theme.colors.on_primary);}
+        r.with_layer(clip, |r| {
+            let primary = theme.colors.primary;
+            let face = if self.expressive {
+                theme.colors.surface_container_lowest
+            } else {
+                theme.colors.surface_container_highest
+            };
+            r.fill_quad(
+                renderer::Quad {
+                    bounds,
+                    border: Border {
+                        radius: (bounds.width / 2.).into(),
+                        color: primary,
+                        width: if state.focus.focused && state.focus.visible {
+                            2.
+                        } else {
+                            0.
+                        },
+                    },
+                    ..Default::default()
+                },
+                face,
+            );
+            let key = (self.value, self.part, inner);
+            let mut hand = state.hand.borrow_mut();
+            if hand.as_ref().is_none_or(|(old, _)| *old != key) {
+                let end = point(
+                    Point::new(128., 128.),
+                    if inner { 68. } else { 104. },
+                    fraction,
+                );
+                let path = format!(
+                    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'>\
+                     <path d='M128 128 L{} {}' stroke='black' stroke-width='2'/></svg>",
+                    end.x, end.y,
+                );
+                *hand = Some((key, Handle::from_memory(path.into_bytes())));
+            }
+            r.draw_svg(
+                Svg::from(&hand.as_ref().unwrap().1).color(primary),
+                bounds,
+                clip,
+            );
+            let between_marks =
+                self.part == TimePart::Minute && !self.value.minute.is_multiple_of(5);
+            let draw_selector = |r: &mut Renderer| {
+                let mut circle = |p: Point, radius: f32, color| {
+                    r.fill_quad(
+                        renderer::Quad {
+                            bounds: Rectangle::new(
+                                Point::new(p.x - radius, p.y - radius),
+                                Size::new(radius * 2., radius * 2.),
+                            ),
+                            border: Border {
+                                radius: radius.into(),
+                                ..Default::default()
+                            },
+                            ..Default::default()
+                        },
+                        color,
+                    );
+                };
+                circle(center, 4., primary);
+                if self.expressive && between_marks {
+                    // The selector cuts through unselected digits. Keep their
+                    // full contrast across its edge and mark the exact minute.
+                    circle(selected, 24., theme.colors.primary_container);
+                    circle(selected, 2., primary);
+                } else {
+                    circle(selected, 24., primary);
+                    if between_marks {
+                        circle(selected, 2., theme.colors.on_primary);
+                    }
+                }
+                for (i, label) in self.labels.iter().enumerate() {
+                    label
+                        .as_widget()
+                        .draw(&t.children[i], r, theme, style, l.child(i), c, &clip);
+                }
+            };
+            // Isolate the hand so it cannot paint over the minute dot.
+            if self.expressive && between_marks {
+                r.with_layer(clip, draw_selector);
+            } else {
+                draw_selector(r);
+            }
         });
     }
     fn mouse_interaction(
