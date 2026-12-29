@@ -23,7 +23,7 @@ pub struct Dialog<'a, Message> {
     width: f32,
     max_height: f32,
     full_screen: bool,
-    initial_focus: Option<usize>,
+    initial_focus: usize,
 }
 /// See the [component showcase](crate::guide::components::dialog) for variants and motion.
 #[cfg_attr(iced_m3_doc_media, doc = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/generated/dialog-primary.md")))]
@@ -51,7 +51,7 @@ impl<'a, Message: 'a> Dialog<'a, Message> {
             width: tokens::size::DIALOG_MAX,
             max_height: f32::INFINITY,
             full_screen: false,
-            initial_focus: None,
+            initial_focus: 0,
         }
     }
     /// Keep action content in a fixed, trailing-aligned footer below the scrolling
@@ -140,9 +140,10 @@ impl<'a, Message: 'a> Dialog<'a, Message> {
             .into();
         self
     }
-    /// Focus an enabled control when this dialog opens (zero-based traversal index).
+    /// Focus an enabled control on opening. Defaults to the first enabled control
+    /// (index zero). Choose a safe initial action for destructive confirmations.
     pub fn initial_focus(mut self, index: usize) -> Self {
-        self.initial_focus = Some(index);
+        self.initial_focus = index;
         self
     }
     /// Shared message for enabled outside-click and Escape dismissal.
@@ -608,16 +609,14 @@ impl<Message: Clone> Overlay<Message, Theme, Renderer> for DialogOverlay<'_, '_,
         }
         if self.state.focus_pending {
             self.state.focus_pending = false;
-            if let Some(index) = self.dialog.initial_focus {
-                crate::focus::select(
-                    &mut self.dialog.content,
-                    self.tree,
-                    content,
-                    renderer,
-                    index,
-                );
-                shell.request_redraw();
-            }
+            crate::focus::select(
+                &mut self.dialog.content,
+                self.tree,
+                content,
+                renderer,
+                self.dialog.initial_focus,
+            );
+            shell.request_redraw();
         }
         if crate::focus::tab(
             &mut self.dialog.content,
@@ -771,7 +770,7 @@ pub struct FullScreenDialog<'a, Message> {
     actions: Vec<Element<'a, Message>>,
     dismiss: Option<Message>,
     escape: bool,
-    initial_focus: Option<usize>,
+    initial_focus: usize,
 }
 #[cfg_attr(iced_m3_doc_media, doc = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/generated/full_screen_dialog-primary.md")))]
 pub fn full_screen_dialog<'a, Message>(
@@ -785,7 +784,7 @@ pub fn full_screen_dialog<'a, Message>(
         actions: Vec::new(),
         dismiss: None,
         escape: true,
-        initial_focus: Some(0),
+        initial_focus: 0,
     }
 }
 impl<'a, Message> FullScreenDialog<'a, Message> {
@@ -806,7 +805,7 @@ impl<'a, Message> FullScreenDialog<'a, Message> {
         self
     }
     pub fn initial_focus(mut self, index: usize) -> Self {
-        self.initial_focus = Some(index);
+        self.initial_focus = index;
         self
     }
 }

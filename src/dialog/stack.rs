@@ -15,10 +15,7 @@ pub fn stack<'a, Message: Clone + 'a>(
         background: background.into(),
         dialogs: dialogs
             .into_iter()
-            .map(|(mut dialog, open)| {
-                dialog.initial_focus.get_or_insert(0);
-                (dialog.prepare(), open)
-            })
+            .map(|(dialog, open)| (dialog.prepare(), open))
             .collect(),
     })
 }

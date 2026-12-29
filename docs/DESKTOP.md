@@ -66,8 +66,10 @@ Material opacity/shape choreography remain unfinished.
 `dismiss_on_escape` and `initial_focus`. Convert it with `.into()` when passing it
 to `dialog::modal`. Its title/close/action bar stays fixed while the body scrolls.
 The full window is opaque, input is isolated, and Tab remains inside the dialog.
-`initial_focus(index)` counts enabled traversal stops; the full-screen default is
-the close action. Basic dialogs also offer this explicit initial-focus setting.
+Basic and full-screen dialogs focus the first enabled control on opening.
+For a full-screen dialog with a dismissal handler, this is the close action.
+Use `initial_focus(index)` to choose a different enabled control, counting
+from zero. For destructive confirmations, put focus on the safe action.
 
 The gallery's **More → Edit workspace details** keeps a separate draft. Closing an edited draft now opens a discard confirmation; Keep editing preserves it.
 Save validates the name and commits both fields.

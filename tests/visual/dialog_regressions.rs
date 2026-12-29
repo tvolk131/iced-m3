@@ -516,3 +516,51 @@ fn visual_references_spring_dialog_fade() {
         }
     }
 }
+
+#[test]
+fn basic_dialog_focus_skips_disabled_controls_cycles_and_resets_on_reopen() {
+    use super::input::key;
+    use iced::keyboard::{Modifiers, key::Named};
+    let view = |open, initial| {
+        let dialog = crate::dialog(crate::button("Unavailable")).actions(widget::row![
+            crate::button("Cancel").on_press("cancel"),
+            crate::button("Delete").on_press("delete")
+        ]);
+        let dialog = if let Some(index) = initial {
+            dialog.initial_focus(index)
+        } else {
+            dialog
+        };
+        crate::focus::scope(crate::dialog::modal(
+            crate::button("Open").on_press("open"),
+            dialog,
+            open,
+        ))
+    };
+    let mut ui = Harness::configured(
+        view(true, None),
+        Size::new(600., 400.),
+        Theme::light().reduced_motion(true),
+    );
+    ui.at(0);
+    ui.tap_key(key(Named::Enter));
+    assert_eq!(ui.messages, ["cancel"]);
+    ui.tap_key(key(Named::Tab).modifiers(Modifiers::SHIFT));
+    ui.tap_key(key(Named::Enter));
+    ui.tap_key(key(Named::Tab));
+    ui.tap_key(key(Named::Space));
+    assert_eq!(ui.messages, ["cancel", "delete", "cancel"]);
+    for (i, opening_key) in [Named::Enter, Named::Space].into_iter().enumerate() {
+        ui.messages.clear();
+        ui.rebuild(view(false, None));
+        ui.at(1000 + i as u64 * 1000);
+        ui.tap_key(key(Named::Tab));
+        ui.event(key(opening_key).press());
+        let initial = (i == 0).then_some(1);
+        ui.rebuild(view(true, initial));
+        ui.event(key(opening_key).release());
+        assert!(ui.messages.is_empty());
+        ui.tap_key(key(opening_key));
+        assert_eq!(ui.messages, [if i == 0 { "delete" } else { "cancel" }]);
+    }
+}
