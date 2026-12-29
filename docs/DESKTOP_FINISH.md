@@ -66,12 +66,16 @@ and [keyline shifting](https://github.com/material-components/material-component
 This implementation is horizontal and start-aligned except `HeroCenter`. It
 does not implement every Android padding, RTL or vertical strategy option.
 
-Recent pointer velocity affects the snap destination. A stopped/held drag snaps
-to the nearest position. Velocity older than 100ms is discarded; projection is
-bounded to three additional items. This is a desktop adaptation using a 200ms
-settling curve, not Android RecyclerView fling physics or a velocity-preserving
-spring. Home/End, arrows, horizontal wheel input and controlled selection remain
-available. A fractional end offset maps to the last item when released there.
+Each `Hero` or `HeroCenter` drag can move at most one item in either direction
+from the selection at press time. `MultiBrowse`, `Uncontained` and `FullScreen`
+can coast by up to three additional items. A stopped drag snaps to the nearest
+position within those limits. Velocity samples expire after 100ms. The default
+settling curve takes 200ms. Home/End, arrows, horizontal wheel input and
+application-controlled jumps remain available.
+
+With reduced motion, each item keeps the fitted focal width as it moves.
+The viewport clips neighboring items at the edges. Their content and masks
+move together without resizing, and the selection settles immediately.
 
 `carousel(items, selected)` retains eager construction. For large collections:
 
@@ -87,10 +91,12 @@ fn collection(selected: usize) -> Element<'static, Message> {
 }
 ```
 
-The factory builds only the visible range plus a small overscan region. Trees
-for overlapping indices retain focus/editor state as the mounted range moves.
-Offscreen trees outside overscan are discarded. Store durable values in the
-application, and keep indices stable across rebuilds. The factory must be a
+The factory builds only the visible range plus a small overscan region.
+Items that stay visible retain focus and editor state as the mounted range
+moves. Only the focused visible item receives keystrokes. Leaving the viewport
+clears focus and cancels held presses even if the item stays in overscan.
+Trees outside overscan are discarded. Store durable values in the application,
+and keep indices stable across rebuilds. The factory must be a
 side-effect-free view builder: it can be called multiple times. Visible items'
 nested overlays are forwarded; invisible items cannot expose overlays. Rounded
 masks still require the surrounding surface color through `.background(...)`

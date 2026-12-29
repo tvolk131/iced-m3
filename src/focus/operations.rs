@@ -7,14 +7,22 @@ use std::any::Any;
 
 #[derive(Default)]
 pub(super) struct Entries {
-    pub roving: bool,
+    pub traversal: Traversal,
     pub items: Vec<(Option<Id>, Rectangle, bool)>,
 }
-pub(super) struct Traversal(pub bool);
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum Traversal {
+    #[default]
+    All,
+    /// One stop per group, preserving the active item for focus restoration.
+    Roving,
+    /// One stop per group, with direction for groups that vary their entry point.
+    Tab { reverse: bool },
+}
 impl Operation for Entries {
     fn custom(&mut self, _: Option<&Id>, _: Rectangle, state: &mut dyn Any) {
         if let Some(mode) = state.downcast_mut::<Traversal>() {
-            mode.0 = self.roving;
+            *mode = self.traversal;
         }
     }
     fn traverse(&mut self, visit: &mut dyn FnMut(&mut dyn Operation)) {
@@ -27,12 +35,12 @@ impl Operation for Entries {
 pub(super) struct Select {
     pub index: usize,
     pub current: usize,
-    pub roving: bool,
+    pub traversal: Traversal,
 }
 impl Operation for Select {
     fn custom(&mut self, _: Option<&Id>, _: Rectangle, state: &mut dyn Any) {
         if let Some(mode) = state.downcast_mut::<Traversal>() {
-            mode.0 = self.roving;
+            *mode = self.traversal;
         }
     }
     fn traverse(&mut self, visit: &mut dyn FnMut(&mut dyn Operation)) {

@@ -73,9 +73,30 @@ painting the 5,000-option popup at 2× after the change. These timings are
 diagnostic. CI checks tree size, release after exit, reopening and interaction
 behavior without timing thresholds.
 
-Building the option data and finding a selected value can still take linear
-time. All rows are laid out on opening, even when only a few fit on screen.
-For large datasets, consider filtering before building the view.
+### Open popup windowing
+
+The measurements above predate windowing. Both selects and text field
+suggestions now mount visible rows plus two extra rows at each end. The
+native scrollable keeps its full extent, with one-line estimates refined
+as wrapped labels come into view. Scroll thumb size can change as a result.
+Rebuilding the dataset, indexing labels, filtering, type-ahead and logical
+focus traversal can still take linear time. Idle redraws skip those walks.
+
+The 5,000-choice regression checks that the open select has at most 52
+additional tree nodes in a 320×480 viewport. A second fixture counts row
+construction, jumps to the last option, rebuilds and skips a disabled choice.
+Other tests cover wrapped rows, scrolling back, cancellation and reopening.
+
+A local release comparison with `a5a76c9` used a 320×480 Tiny Skia UI and
+5,000 distinct short labels. The table shows median CPU milliseconds for UI
+update and recording draw commands, excluding rasterization, presentation
+and application message handling. Each operation includes a draw. Results
+are medians of three run medians with 8 warmups and 32 samples per run.
+
+| Popup | Forced redraw before → after | ArrowDown press and release | Rebuild |
+| --- | ---: | ---: | ---: |
+| Select | 0.671 → 0.009 | 0.932 → 0.069 | 1.498 → 0.317 |
+| Suggestions | 0.495 → 0.008 | 0.492 → 0.066 | 1.363 → 0.275 |
 
 ## Hover elevation — 2026-10-09
 

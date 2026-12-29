@@ -36,9 +36,21 @@ render an inert control. Invalid steps fall back to continuous input.
 remain reachable even if the final interval is short. `.ticks(true)` shows
 discrete stops when they fit (4px spacing for baseline, 8px for Expressive).
 Snapping still works when the marks are too dense.
+
+Choose a step that yields distinct `f32` values throughout the range. Near
+1,000,000 the spacing between adjacent `f32` values is 0.0625, so a 0.01 step
+can leave the value unchanged on an arrow press. For finer units, use a small
+offset range such as `0.0..=100.0` in whole cents and add the base amount in
+application code when formatting the label.
+
 In the baseline layout, `.labeled(true)` shows the numeric bubble on hover,
 focus and drag.
-`.value_label(text)` provides units or custom formatting. Bubble space follows
+Automatic labels on single and range sliders use the decimal precision of
+the minimum and step. For example, a minimum of 0.0005 and a step of 0.001
+produce 0.0005, 0.0015, 0.0025 and so on. A short final interval keeps the
+exact maximum. Continuous values display up to two decimal places.
+For units or custom formatting, use `.value_label(text)` on a single slider
+or `.value_labels(lower, upper)` on a range slider. Bubble space follows
 the label line height and stays reserved even when hidden.
 Long labels are clipped inside the bubble instead of painting over neighbors.
 

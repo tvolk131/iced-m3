@@ -169,15 +169,13 @@ impl<'a, Value: PartialEq + 'a, Message: Clone + 'a> From<Tabs<'a, Value, Messag
                     let icon = widget::container(icon).center_x(24).center_y(24);
                     if variant == TabVariant::Primary {
                         let icon: Element<'a, Message> = if let Some(count) = item.badge {
-                            widget::stack![
-                                widget::container(icon).center_x(56).center_y(24),
-                                widget::container(crate::components::badge_with_typography(
-                                    count,
-                                    &tabs.typography
-                                ))
-                                .align_right(Length::Fill)
-                                .align_top(Length::Fill)
-                            ]
+                            widget::container(crate::variants::badged_with_typography(
+                                icon,
+                                Some(count),
+                                &tabs.typography,
+                            ))
+                            .center_x(56)
+                            .center_y(24)
                             .into()
                         } else {
                             icon.into()

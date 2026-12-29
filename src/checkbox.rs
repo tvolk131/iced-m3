@@ -1,5 +1,11 @@
 //! Material checkbox with a circular state layer and finite selection motion.
-use crate::{Element, Theme, fonts, motion::Transition, theme::alpha, tokens};
+use crate::{
+    Element, Theme, fonts,
+    motion::Transition,
+    pointer::{Phase, Pointer, gesture},
+    theme::alpha,
+    tokens,
+};
 use iced::advanced::{
     Clipboard, Layout, Shell, Widget, layout, renderer,
     svg::{Handle, Renderer as _, Svg},
@@ -205,7 +211,7 @@ struct Control<'a, Message> {
 
 struct State {
     focus: crate::focus::Focus,
-    keyboard_pressed: bool,
+    press: Option<Press>,
     selection: Transition,
     mixed: Transition,
     opacity: Transition,
@@ -215,12 +221,56 @@ struct State {
     ripple: PressRipple,
     pressure: Transition,
     switch_thumb: Option<Box<SwitchThumb>>,
-    pressed: bool,
     hovered: bool,
     enabled: bool,
-    window_active: bool,
+    hover_enabled: bool,
     motion: Cell<tokens::Motion>,
     mark: RefCell<Option<((f32, f32), Handle)>>,
+}
+
+struct Press {
+    pointer: Pointer,
+    switch_start: Option<f32>,
+    drag: Option<f32>,
+}
+
+impl Press {
+    fn drag_to(&mut self, x: f32, target: Rectangle) {
+        // Allow small movements during a tap. Once the thumb starts to move,
+        // returning to the original side must not turn the drag back into a tap.
+        if let Some(start) = self.switch_start
+            && (self.drag.is_some() || (x - start).abs() > 4.0)
+        {
+            self.drag = Some((0.5 + (x - target.center_x()) / SwitchThumb::TRAVEL).clamp(0.0, 1.0));
+        }
+    }
+}
+
+impl State {
+    fn pressed(&self) -> bool {
+        self.press.is_some() || self.focus.key.is_some()
+    }
+}
+
+impl<Message> Control<'_, Message> {
+    // A clipped control may never have drawn, so its cached motion preference
+    // is not a reliable way to settle it. Preserve its focus and thumb storage.
+    fn settle(&self, state: &mut State) {
+        state.press = None;
+        state.focus.key = None;
+        state.hovered = false;
+        state.layer = Transition::new(0.0);
+        state.ripple = PressRipple::new();
+        state.pressure = Transition::new(0.0);
+        if let Some(thumb) = state.switch_thumb.as_deref_mut() {
+            *thumb = SwitchThumb::new(self.checked, self.switch_icons);
+        }
+        state.selected = self.checked || self.indeterminate;
+        state.selection = Transition::new(f32::from(state.selected));
+        state.mixed = Transition::new(f32::from(self.indeterminate));
+        state.opacity = Transition::linear(f32::from(state.selected));
+        state.mark_growth = Transition::new(1.0);
+    }
 }
 
 // Separate spatial properties from selection colors. In a spring scheme the
@@ -231,9 +281,15 @@ struct SwitchThumb {
     diameter: Transition,
 }
 impl SwitchThumb {
+    const TRAVEL: f32 = 20.0;
+
+    fn offset(amount: f32) -> f32 {
+        -Self::TRAVEL / 2.0 + Self::TRAVEL * amount
+    }
+
     fn new(checked: bool, icons: bool) -> Self {
         Self {
-            center: Transition::new(if checked { 10.0 } else { -10.0 }),
+            center: Transition::new(Self::offset(f32::from(checked))),
             diameter: Transition::new(if checked || icons { 24.0 } else { 16.0 }),
         }
     }
@@ -246,7 +302,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Control<'_, Message> {
     fn state(&self) -> tree::State {
         tree::State::new(State {
             focus: crate::focus::Focus::default(),
-            keyboard_pressed: false,
+            press: None,
             selection: Transition::new(f32::from(self.checked || self.indeterminate)),
             mixed: Transition::new(f32::from(self.indeterminate)),
             opacity: Transition::linear(f32::from(self.checked || self.indeterminate)),
@@ -258,10 +314,9 @@ impl<Message> Widget<Message, Theme, Renderer> for Control<'_, Message> {
             switch_thumb: self
                 .switch
                 .then(|| Box::new(SwitchThumb::new(self.checked, self.switch_icons))),
-            pressed: false,
             hovered: false,
             enabled: self.on_toggle.is_some(),
-            window_active: true,
+            hover_enabled: true,
             motion: Cell::new(tokens::Motion::default()),
             mark: RefCell::new(None),
         })
@@ -274,23 +329,12 @@ impl<Message> Widget<Message, Theme, Renderer> for Control<'_, Message> {
         let state = tree.state.downcast_mut::<State>();
         let enabled = self.on_toggle.is_some();
         if !enabled || enabled != state.enabled {
-            state.pressed = false;
+            self.settle(state);
             state.focus = crate::focus::Focus::default();
-            state.hovered = false;
-            state.layer = Transition::new(0.0);
-            state.ripple = PressRipple::new();
-            state.pressure = Transition::new(0.0);
-            state.switch_thumb = self
-                .switch
-                .then(|| Box::new(SwitchThumb::new(self.checked, self.switch_icons)));
-            state.selection = Transition::new(f32::from(self.checked || self.indeterminate));
-            state.mixed = Transition::new(f32::from(self.indeterminate));
-            state.opacity = Transition::linear(f32::from(self.checked || self.indeterminate));
-            state.mark_growth = Transition::new(1.0);
-            state.selected = self.checked || self.indeterminate;
         }
         state.enabled = enabled;
         if self.switch != state.switch_thumb.is_some() {
+            state.press = None;
             state.switch_thumb = self
                 .switch
                 .then(|| Box::new(SwitchThumb::new(self.checked, self.switch_icons)));
@@ -376,14 +420,122 @@ impl<Message> Widget<Message, Theme, Renderer> for Control<'_, Message> {
             return;
         };
         let state = tree.state.downcast_mut::<State>();
-        if state.keyboard_pressed && state.focus.key.is_none() {
-            state.pressed = false;
-            state.keyboard_pressed = false;
+        match event {
+            Event::Window(window::Event::Unfocused) => {
+                state.focus.key = None;
+                state.hover_enabled = false;
+                state.press = None;
+            }
+            // The window cursor can remain at the last contact after lift.
+            Event::Touch(_) | Event::Mouse(mouse::Event::CursorLeft) => {
+                state.hover_enabled = false;
+            }
+            Event::Window(window::Event::Focused) | Event::Mouse(_) => {
+                state.hover_enabled = true;
+            }
+            _ => {}
+        }
+        if !layout.bounds().intersects(viewport) {
+            self.settle(state);
+            return;
         }
         let now = match event {
             Event::Window(window::Event::RedrawRequested(now)) => *now,
             _ => crate::motion::now(),
         };
+        let over = cursor.is_over(layout.bounds()) && cursor.is_over(*viewport);
+        let hovered = state.hover_enabled && over;
+        let mut changed = state.hovered != hovered;
+        state.hovered = hovered;
+        let mut cancelled = !over || matches!(event, Event::Window(window::Event::Unfocused));
+        use iced::keyboard::{self, key::Named};
+        match event {
+            Event::Keyboard(keyboard::Event::KeyPressed {
+                key: keyboard::Key::Named(key),
+                repeat,
+                ..
+            }) if state.focus.focused && matches!(key, Named::Enter | Named::Space) => {
+                if !repeat && !state.pressed() {
+                    state.focus.key = Some(*key);
+                    state.ripple.start(now, state.motion.get());
+                }
+                shell.capture_event();
+                changed = true;
+            }
+            Event::Keyboard(keyboard::Event::KeyReleased {
+                key: keyboard::Key::Named(key),
+                ..
+            }) if state.focus.key == Some(*key) => {
+                state.focus.key = None;
+                if state.focus.focused && !(self.radio && self.checked) {
+                    shell.publish(on_toggle(!self.checked));
+                }
+                shell.capture_event();
+                changed = true;
+            }
+            _ => {}
+        }
+        if let Some((pointer, phase)) = gesture(event, cursor) {
+            let owns = state
+                .press
+                .as_ref()
+                .is_some_and(|press| press.pointer == pointer);
+            match phase {
+                Phase::Start(point) if over && !state.pressed() => {
+                    state.focus.focused = true;
+                    state.focus.visible = false;
+                    state.press = Some(Press {
+                        pointer,
+                        switch_start: (self.switch
+                            && pointer != Pointer::Mouse
+                            && layout.child(0).bounds().contains(point))
+                        .then_some(point.x),
+                        drag: None,
+                    });
+                    if self.switch {
+                        state.layer = Transition::new(tokens::state::PRESSED);
+                    } else {
+                        state.ripple.start(now, state.motion.get());
+                    }
+                    changed = true;
+                    shell.capture_event();
+                }
+                // A mouse can move out and back in before release. A finger
+                // leaving the target cancels its tap, even if it returns.
+                Phase::Move(_) if pointer == Pointer::Mouse => {}
+                Phase::Move(point) | Phase::End(point) if owns => {
+                    let mut press = state.press.take().unwrap();
+                    if over {
+                        press.drag_to(point.x, layout.child(0).bounds());
+                        if matches!(phase, Phase::End(_)) {
+                            let next = press.drag.map_or(!self.checked, |v| v >= 0.5);
+                            if next != self.checked && !(self.radio && self.checked) {
+                                shell.publish(on_toggle(next));
+                            }
+                        } else {
+                            state.press = Some(press);
+                        }
+                    }
+                    changed = true;
+                    shell.capture_event();
+                }
+                Phase::Lost if owns => {
+                    state.press = None;
+                    changed = true;
+                    cancelled = true;
+                    if pointer != Pointer::Mouse {
+                        shell.capture_event();
+                    }
+                }
+                _ => {}
+            }
+        }
+        let pressing = state.focus.key.is_some()
+            || state
+                .press
+                .as_ref()
+                .is_some_and(|press| press.pointer != Pointer::Mouse || over);
+        let drag = state.press.as_ref().and_then(|press| press.drag);
         let selected = self.checked || self.indeterminate;
         let duration = if self.radio || self.switch {
             state.motion.get().medium
@@ -397,7 +549,9 @@ impl<Message> Widget<Message, Theme, Renderer> for Control<'_, Message> {
         } else {
             [0.3, 0.0, 0.8, 0.15]
         };
-        let mut changed = if self.radio || self.switch {
+        changed |= if let Some(amount) = drag {
+            state.selection.set(amount, now, std::time::Duration::ZERO)
+        } else if self.radio || self.switch {
             state.selection.set_motion(
                 f32::from(selected),
                 now,
@@ -438,79 +592,6 @@ impl<Message> Widget<Message, Theme, Renderer> for Control<'_, Message> {
                 [0.05, 0.7, 0.1, 1.0],
             );
         }
-        match event {
-            Event::Window(window::Event::Unfocused) => {
-                state.focus.key = None;
-                state.window_active = false;
-                state.pressed = false;
-            }
-            Event::Window(window::Event::Focused) => state.window_active = true,
-            Event::Mouse(mouse::Event::CursorLeft) => state.pressed = false,
-            // A modal host may send a synthetic Unfocused event to cancel a
-            // gesture. New pointer input must reactivate this control afterward.
-            Event::Mouse(_) => state.window_active = true,
-            _ => {}
-        }
-        let over = state.window_active
-            && cursor.is_over(layout.bounds())
-            && cursor.is_over(*viewport)
-            && !matches!(event, Event::Mouse(mouse::Event::CursorLeft));
-        changed |= state.hovered != over;
-        state.hovered = over;
-        use iced::keyboard::{self, key::Named};
-        match event {
-            Event::Keyboard(keyboard::Event::KeyPressed {
-                key: keyboard::Key::Named(key),
-                repeat,
-                ..
-            }) if state.focus.focused && matches!(key, Named::Enter | Named::Space) => {
-                if !repeat {
-                    state.keyboard_pressed = true;
-                    state.focus.key = Some(*key);
-                    state.pressed = true;
-                    state.ripple.start(now, state.motion.get());
-                }
-                shell.capture_event();
-                changed = true;
-            }
-            Event::Keyboard(keyboard::Event::KeyReleased {
-                key: keyboard::Key::Named(key),
-                ..
-            }) if state.focus.key == Some(*key) => {
-                state.focus.key = None;
-                state.keyboard_pressed = false;
-                state.pressed = false;
-                if state.focus.focused && !(self.radio && self.checked) {
-                    shell.publish(on_toggle(!self.checked));
-                }
-                shell.capture_event();
-                changed = true;
-            }
-            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) if over => {
-                state.focus.focused = true;
-                state.focus.visible = false;
-                state.pressed = true;
-                if self.switch {
-                    state.layer = Transition::new(tokens::state::PRESSED);
-                } else {
-                    state.ripple.start(now, state.motion.get());
-                }
-                changed = true;
-                shell.capture_event();
-            }
-            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
-                if state.pressed && !state.keyboard_pressed =>
-            {
-                state.pressed = false;
-                if over && !(self.radio && self.checked) {
-                    shell.publish(on_toggle(!self.checked));
-                }
-                changed = true;
-                shell.capture_event();
-            }
-            _ => {}
-        }
-        let pressing = state.pressed && (over || state.focus.key.is_some());
         let motion = state.motion.get();
         let spring_switch = self.switch && motion.scheme.is_some();
         changed |= state.pressure.set(
@@ -530,7 +611,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Control<'_, Message> {
                 motion.medium
             };
             changed |= thumb.center.set_motion(
-                if self.checked { 10.0 } else { -10.0 },
+                SwitchThumb::offset(drag.unwrap_or(f32::from(self.checked))),
                 now,
                 duration,
                 motion.spatial(crate::MotionSpeed::Fast),
@@ -548,12 +629,12 @@ impl<Message> Widget<Message, Theme, Renderer> for Control<'_, Message> {
             );
         }
         if !pressing {
-            state.ripple.release(now, state.motion.get(), !over);
+            state.ripple.release(now, state.motion.get(), cancelled);
         }
         changed |= state.layer.set(
             if self.switch && pressing {
                 tokens::state::PRESSED
-            } else if over {
+            } else if hovered {
                 tokens::state::HOVER
             } else {
                 0.0
@@ -588,7 +669,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Control<'_, Message> {
                 16.0 + 8.0 * amount
             };
             let thumb = state.switch_thumb.as_mut().expect("switch thumb state");
-            thumb.center = Transition::new(-10.0 + 20.0 * amount);
+            thumb.center = Transition::new(SwitchThumb::offset(amount));
             thumb.diameter = Transition::new(idle + (28.0 - idle) * state.pressure.value);
         }
         if changed {
@@ -625,7 +706,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Control<'_, Message> {
             alpha(c.on_surface, 0.38)
         } else if self.error {
             c.error
-        } else if state.hovered || state.pressed || (state.focus.focused && state.focus.visible) {
+        } else if state.hovered || state.pressed() || (state.focus.focused && state.focus.visible) {
             c.on_surface
         } else {
             c.on_surface_variant
@@ -827,7 +908,7 @@ fn draw_switch(
         (thumb.center.value.clamp(-edge, edge), diameter)
     } else {
         (
-            -10.0 + 20.0 * amount,
+            SwitchThumb::offset(amount),
             idle_size + (28.0 - idle_size) * state.pressure.value,
         )
     };

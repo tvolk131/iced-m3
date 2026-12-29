@@ -93,7 +93,7 @@ pub(crate) fn cycle<Message>(
     reverse: bool,
 ) {
     let mut query = Entries {
-        roving: true,
+        traversal: Traversal::Tab { reverse },
         ..Default::default()
     };
     content
@@ -108,7 +108,7 @@ pub(crate) fn cycle<Message>(
             (None, false) => 0,
             (None, true) => total - 1,
         };
-        select(content, tree, layout, renderer, next);
+        select_with(content, tree, layout, renderer, next, query.traversal);
     }
 }
 
@@ -121,7 +121,7 @@ pub(crate) fn advance<Message>(
     reverse: bool,
 ) -> bool {
     let mut query = Entries {
-        roving: true,
+        traversal: Traversal::Tab { reverse },
         ..Default::default()
     };
     content
@@ -136,7 +136,7 @@ pub(crate) fn advance<Message>(
         (None, false) => (total > 0).then_some(0),
     };
     if let Some(next) = next {
-        select(content, tree, layout, renderer, next);
+        select_with(content, tree, layout, renderer, next, query.traversal);
         true
     } else {
         false
@@ -255,7 +255,7 @@ pub(crate) fn remember<Message>(
     renderer: &Renderer,
 ) -> Option<Bookmark> {
     let mut query = Entries {
-        roving: true,
+        traversal: Traversal::Roving,
         ..Default::default()
     };
     content
@@ -280,7 +280,7 @@ pub(crate) fn restore<Message>(
     renderer: &Renderer,
 ) {
     let mut query = Entries {
-        roving: true,
+        traversal: Traversal::Roving,
         ..Default::default()
     };
     content
@@ -310,17 +310,7 @@ pub(crate) fn select<Message>(
     renderer: &Renderer,
     index: usize,
 ) {
-    content.as_widget_mut().operate(
-        tree,
-        layout,
-        renderer,
-        &mut Select {
-            index,
-            current: 0,
-            roving: true,
-        },
-    );
-    reveal(content, tree, layout, renderer);
+    select_with(content, tree, layout, renderer, index, Traversal::Roving);
 }
 pub(crate) fn select_all<Message>(
     content: &mut Element<'_, Message>,
@@ -329,6 +319,16 @@ pub(crate) fn select_all<Message>(
     renderer: &Renderer,
     index: usize,
 ) {
+    select_with(content, tree, layout, renderer, index, Traversal::All);
+}
+fn select_with<Message>(
+    content: &mut Element<'_, Message>,
+    tree: &mut Tree,
+    layout: Layout<'_>,
+    renderer: &Renderer,
+    index: usize,
+    traversal: Traversal,
+) {
     content.as_widget_mut().operate(
         tree,
         layout,
@@ -336,7 +336,7 @@ pub(crate) fn select_all<Message>(
         &mut Select {
             index,
             current: 0,
-            roving: false,
+            traversal,
         },
     );
     reveal(content, tree, layout, renderer);
@@ -347,9 +347,7 @@ pub(crate) fn select_all<Message>(
 pub fn scope<'a, Message: 'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
     Element::new(Scope {
         content: content.into(),
-        arrows: false,
-        active: 0,
-        grid: false,
+        navigation: Navigation::Tab,
     })
 }
 /// A single Tab stop whose enabled controls can be traversed with arrow keys.
@@ -367,9 +365,7 @@ pub fn group_with_active<'a, Message: 'a>(
 ) -> Element<'a, Message> {
     Element::new(Scope {
         content: content.into(),
-        arrows: true,
-        active,
-        grid: false,
+        navigation: Navigation::Group(active),
     })
 }
 pub(crate) fn grid<'a, Message: 'a>(
@@ -378,16 +374,43 @@ pub(crate) fn grid<'a, Message: 'a>(
 ) -> Element<'a, Message> {
     Element::new(Scope {
         content: content.into(),
-        arrows: true,
-        active,
-        grid: true,
+        navigation: Navigation::Grid(active),
+    })
+}
+pub(crate) fn radio_group<'a, Message: 'a>(
+    content: impl Into<Element<'a, Message>>,
+    selected: Option<usize>,
+    on_arrow: impl Fn(usize) -> Option<Message> + 'a,
+) -> Element<'a, Message> {
+    Element::new(Scope {
+        content: content.into(),
+        navigation: Navigation::Radio {
+            selected,
+            on_arrow: Box::new(on_arrow),
+        },
     })
 }
 struct Scope<'a, Message> {
     content: Element<'a, Message>,
-    arrows: bool,
-    active: usize,
-    grid: bool,
+    navigation: Navigation<'a, Message>,
+}
+enum Navigation<'a, Message> {
+    Tab,
+    Group(usize),
+    Grid(usize),
+    Radio {
+        selected: Option<usize>,
+        on_arrow: Box<dyn Fn(usize) -> Option<Message> + 'a>,
+    },
+}
+impl<Message> Navigation<'_, Message> {
+    fn active(&self) -> usize {
+        match self {
+            Self::Tab => 0,
+            Self::Group(active) | Self::Grid(active) => *active,
+            Self::Radio { selected, .. } => selected.unwrap_or(0),
+        }
+    }
 }
 #[derive(Default)]
 struct State {
@@ -406,18 +429,20 @@ impl<Message> Widget<Message, Theme, Renderer> for Scope<'_, Message> {
         tree::Tag::of::<State>()
     }
     fn state(&self) -> tree::State {
+        let active = self.navigation.active();
         tree::State::new(State {
-            remembered: self.active,
-            preferred: self.active,
+            remembered: active,
+            preferred: active,
             reveal_pending: true,
         })
     }
     fn diff(&self, t: &mut Tree) {
         t.diff_children(std::slice::from_ref(&self.content));
         let state = t.state.downcast_mut::<State>();
-        if state.preferred != self.active {
-            state.preferred = self.active;
-            state.remembered = self.active;
+        let active = self.navigation.active();
+        if state.preferred != active {
+            state.preferred = active;
+            state.remembered = active;
             state.reveal_pending = true;
         }
     }
@@ -427,7 +452,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Scope<'_, Message> {
             .as_widget_mut()
             .layout(&mut t.children[0], r, l);
         let state = t.state.downcast_mut::<State>();
-        if self.arrows && state.reveal_pending {
+        if !matches!(self.navigation, Navigation::Tab) && state.reveal_pending {
             state.reveal_pending = false;
             let layout = Layout::new(&node);
             if !has_focus(&mut self.content, &mut t.children[0], layout, r) {
@@ -436,26 +461,35 @@ impl<Message> Widget<Message, Theme, Renderer> for Scope<'_, Message> {
                     &mut t.children[0],
                     layout,
                     r,
-                    Some(self.active),
+                    Some(self.navigation.active()),
                 );
             }
         }
         node
     }
     fn operate(&mut self, t: &mut Tree, l: Layout<'_>, r: &Renderer, o: &mut dyn Operation) {
-        if self.arrows {
+        if !matches!(self.navigation, Navigation::Tab) {
             let mut query = Entries::default();
             self.content
                 .as_widget_mut()
                 .operate(&mut t.children[0], l, r, &mut query);
             let state = t.state.downcast_mut::<State>();
-            if let Some(index) = query.items.iter().position(|(_, _, focused)| *focused) {
+            let focused = query.items.iter().position(|(_, _, focused)| *focused);
+            if let Some(index) = focused {
                 state.remembered = index;
             }
-            let active = state.remembered.min(query.items.len().saturating_sub(1));
-            let mut mode = Traversal(false);
+            let mut mode = Traversal::All;
             o.custom(None, l.bounds(), &mut mode);
-            if mode.0 {
+            if mode != Traversal::All {
+                // Keep exposing the focused control on exit so it is unfocused.
+                // Only a fresh Tab entry uses the controlled radio selection.
+                let last = query.items.len().saturating_sub(1);
+                let active = match (&self.navigation, mode, focused) {
+                    (Navigation::Radio { selected, .. }, Traversal::Tab { reverse }, None) => {
+                        selected.unwrap_or(if reverse { last } else { 0 })
+                    }
+                    _ => state.remembered.min(last),
+                };
                 self.content.as_widget_mut().operate(
                     &mut t.children[0],
                     l,
@@ -485,10 +519,11 @@ impl<Message> Widget<Message, Theme, Renderer> for Scope<'_, Message> {
         s: &mut Shell<'_, Message>,
         v: &Rectangle,
     ) {
-        if !self.arrows && tab(&mut self.content, &mut t.children[0], l, r, e, s) {
+        let arrows = !matches!(self.navigation, Navigation::Tab);
+        if !arrows && tab(&mut self.content, &mut t.children[0], l, r, e, s) {
             return;
         }
-        if self.arrows {
+        if arrows {
             self.content
                 .as_widget_mut()
                 .update(&mut t.children[0], e, l, c, r, cb, s, v);
@@ -496,7 +531,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Scope<'_, Message> {
                 return;
             }
         }
-        if self.arrows
+        if arrows
             && let Event::Keyboard(keyboard::Event::KeyPressed {
                 key: keyboard::Key::Named(key),
                 modifiers,
@@ -520,8 +555,9 @@ impl<Message> Widget<Message, Theme, Renderer> for Scope<'_, Message> {
                 .operate(&mut t.children[0], l, r, &mut query);
             if let Some(current) = query.items.iter().position(|(_, _, focused)| *focused) {
                 let n = query.items.len();
+                let grid = matches!(self.navigation, Navigation::Grid(_));
                 let next = match key {
-                    Named::Home | Named::End if self.grid => {
+                    Named::Home | Named::End if grid => {
                         let y = query.items[current].1.center_y();
                         let mut row = query
                             .items
@@ -536,7 +572,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Scope<'_, Message> {
                     }
                     Named::Home => 0,
                     Named::End => n - 1,
-                    Named::ArrowUp | Named::ArrowDown if self.grid => {
+                    Named::ArrowUp | Named::ArrowDown if grid => {
                         let bounds = query.items[current].1;
                         let direction = if *key == Named::ArrowUp { -1.0 } else { 1.0 };
                         query
@@ -560,12 +596,19 @@ impl<Message> Widget<Message, Theme, Renderer> for Scope<'_, Message> {
                 };
                 select(&mut self.content, &mut t.children[0], l, r, next);
                 t.state.downcast_mut::<State>().remembered = next;
+                if next != current
+                    && !matches!(key, Named::Home | Named::End)
+                    && let Navigation::Radio { on_arrow, .. } = &self.navigation
+                    && let Some(message) = on_arrow(next)
+                {
+                    s.publish(message);
+                }
                 s.capture_event();
                 s.request_redraw();
                 return;
             }
         }
-        if !self.arrows {
+        if !arrows {
             if matches!(
                 e,
                 Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
@@ -577,7 +620,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Scope<'_, Message> {
                 .as_widget_mut()
                 .update(&mut t.children[0], e, l, c, r, cb, s, v);
         }
-        if !self.arrows && matches!(e, Event::Keyboard(keyboard::Event::KeyPressed { .. })) {
+        if !arrows && matches!(e, Event::Keyboard(keyboard::Event::KeyPressed { .. })) {
             reveal(&mut self.content, &mut t.children[0], l, r);
         }
     }

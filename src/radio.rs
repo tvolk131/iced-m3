@@ -76,6 +76,10 @@ pub struct RadioGroup<'a, Value, Message> {
     width: Length,
     spacing: f32,
 }
+/// A single Tab stop. Arrow keys move and select, wrapping past disabled choices.
+/// Without an enabled selection, Tab enters at the first enabled choice and
+/// Shift+Tab at the last. Entry alone never selects a value.
+///
 /// See the [component showcase](crate::guide::components::radio) for rendered family examples.
 pub fn radio_group<'a, Value, Message>(
     options: impl IntoIterator<Item = RadioOption<Value>>,
@@ -117,28 +121,34 @@ impl<'a, Value: Clone + PartialEq + 'a, Message: 'a> From<RadioGroup<'a, Value, 
     for Element<'a, Message>
 {
     fn from(group: RadioGroup<'a, Value, Message>) -> Self {
-        let active = group
-            .options
-            .iter()
-            .filter(|i| !i.disabled)
-            .position(|i| Some(&i.value) == group.selected.as_ref())
-            .unwrap_or(0);
-        crate::focus::group_with_active(
+        let handler = group.on_select.filter(|_| !group.disabled);
+        // Focus traversal indexes enabled controls only. Keep the same order
+        // for keyboard selection without constructing messages during layout.
+        let mut enabled = Vec::with_capacity(group.options.len());
+        let content =
             iced::widget::Column::with_children(group.options.into_iter().map(|option| {
                 let mut choice = radio(option.label, option.value, group.selected.clone())
                     .with_typography(group.typography.clone());
-                if let Some(handler) = &group.on_select {
-                    let handler = Rc::clone(handler);
-                    choice = choice.on_select(move |value| handler(value));
+                if !option.disabled
+                    && let Some(on_select) = &handler
+                {
+                    let on_select = Rc::clone(on_select);
+                    choice = choice.on_select(move |value| on_select(value));
+                    enabled.push(choice.value);
                 }
-                choice
-                    .disabled(group.disabled || option.disabled)
-                    .width(group.width)
-                    .into()
+                choice.control.width(group.width).into()
             }))
             .spacing(group.spacing)
-            .width(group.width),
-            active,
-        )
+            .width(group.width);
+        let selected = enabled
+            .iter()
+            .position(|value| Some(value) == group.selected.as_ref());
+        crate::focus::radio_group(content, selected, move |index| {
+            let value = enabled.get(index)?;
+            if Some(value) == group.selected.as_ref() {
+                return None;
+            }
+            handler.as_ref().map(|on_select| on_select(value.clone()))
+        })
     }
 }

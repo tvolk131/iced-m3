@@ -43,3 +43,40 @@ fn navigation_icon_overrides_follow_controlled_selection_after_rebuild() {
         h.find("inbox outline");
     }
 }
+
+#[test]
+fn large_badges_follow_expanded_labels_and_attach_to_compact_icons() {
+    for recipe in [crate::Recipe::Baseline, crate::Recipe::Expressive] {
+        for expanded in [false, true] {
+            let view = navigation_rail(
+                [NavigationItem::new(0u8, "Home", super::icon::Icon).badge(105)],
+                Some(0),
+            )
+            .expanded(expanded)
+            .recipe(recipe)
+            .on_select(std::convert::identity);
+            let mut h = Harness::new(
+                view,
+                Size::new(340., 360.),
+                Theme::light().reduced_motion(true),
+            );
+            h.at(0);
+            h.frame();
+            h.at(1);
+            let count = h.find("99+");
+            let label = h.find("Home");
+            assert_eq!(count.height, 16.);
+            assert!(count.width > 16.);
+            if expanded {
+                assert!(
+                    label.x + label.width < count.x,
+                    "{recipe:?} {count:?} {label:?}"
+                );
+            }
+            h.move_to(count.center());
+            h.down();
+            h.up();
+            assert_eq!(h.messages, [0]);
+        }
+    }
+}

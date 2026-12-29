@@ -16,6 +16,8 @@ struct Frame {
 pub(super) struct Plan {
     pub pitch: f32,
     pub max: f32,
+    width: f32,
+    count: usize,
     spacing: f32,
     default: Frame,
     start: Vec<Frame>,
@@ -76,7 +78,7 @@ impl Plan {
         let preferred = (preferred + spacing).clamp(spacing + 1., width);
         let uncontained = variant == CarouselVariant::Uncontained;
         let centered = variant == CarouselVariant::HeroCenter;
-        let hero = matches!(variant, CarouselVariant::Hero | CarouselVariant::HeroCenter);
+        let hero = variant.is_hero();
         let target = if variant == CarouselVariant::FullScreen {
             width
         } else if hero {
@@ -119,6 +121,8 @@ impl Plan {
         Self {
             pitch,
             max: ((count as f32 * pitch - width) / pitch).max(0.),
+            width,
+            count,
             spacing,
             default,
             start,
@@ -162,6 +166,15 @@ impl Plan {
         }
         steps.last().unwrap().clone()
     }
+    pub fn fixed_x(&self, position: f32, index: usize) -> f32 {
+        if self.max > 0. && position >= self.max {
+            // Anchor the last tile at the viewport edge. A fractional offset
+            // loses precision when subtracted from a large lazy index.
+            self.width - (self.count - index) as f32 * self.pitch
+        } else {
+            (index as f32 - position.max(0.)) * self.pitch
+        }
+    }
     pub fn geometry(
         &self,
         position: f32,
@@ -172,10 +185,10 @@ impl Plan {
         indices
             .into_iter()
             .map(|i| {
-                let loc = (i as f32 + 0.5) * self.pitch - offset;
                 if self.uncontained {
-                    return (loc - self.pitch / 2., self.pitch - self.spacing);
+                    return (self.fixed_x(position, i), self.pitch - self.spacing);
                 }
+                let loc = (i as f32 + 0.5) * self.pitch - offset;
                 let keys = &frame.keys;
                 let j = keys
                     .partition_point(|k| k.loc < loc)
@@ -194,16 +207,16 @@ impl Plan {
             })
             .collect()
     }
-    pub fn visible_range(&self, position: f32, count: usize) -> std::ops::Range<usize> {
+    pub fn visible_range(&self, position: f32) -> std::ops::Range<usize> {
         let frame = self.frame(position);
         let offset = position.clamp(0., self.max) * self.pitch;
         let start = ((offset + frame.keys[0].loc) / self.pitch - 2.)
             .floor()
             .max(0.) as usize;
-        let end = ((offset + frame.keys.last().unwrap().loc) / self.pitch + 2.)
+        let end = ((offset + frame.keys.last().unwrap().loc.max(self.width)) / self.pitch + 2.)
             .ceil()
             .max(0.) as usize;
-        start.min(count)..end.min(count)
+        start.min(self.count)..end.min(self.count)
     }
 }
 
@@ -282,7 +295,9 @@ mod tests {
                         last.0 >= -0.01 && last.0 + last.1 <= width + 0.01,
                         "{variant:?} {width} {count}: {last:?}"
                     );
-                    assert!(p.visible_range(p.max / 2., count).len() < 40);
+                    let fixed_end = p.fixed_x(p.max, count - 1) + p.pitch - p.spacing;
+                    assert!(fixed_end <= width + 0.01);
+                    assert!(p.visible_range(p.max / 2.).len() < 40);
                 }
             }
         }

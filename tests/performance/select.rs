@@ -205,7 +205,7 @@ fn closed_select_tree_is_independent_of_option_count_after_diff_and_layout() {
 fn select_releases_the_popup_tree_after_exit_and_can_reopen_the_same_view() {
     use iced::advanced::{Layout, Shell};
     let renderer = cpu_renderer();
-    let mut view = choices(120, 1);
+    let mut view = choices(5_000, 1);
     let mut tree = Tree::new(&view);
     let bounds = Size::new(320., 480.);
     let viewport = Rectangle::with_size(bounds);
@@ -263,10 +263,13 @@ fn select_releases_the_popup_tree_after_exit_and_can_reopen_the_same_view() {
             }
         }
         let opened = nodes(&tree);
-        assert!(opened > closed + 120);
+        // Eight rows fit in the 360px popup. Allow a buffer on both
+        // sides plus the scrollable, without retaining the full list.
+        assert!(opened > closed);
         assert!(
-            opened <= closed + 4 * 120,
-            "plain options must not allocate submenu trees"
+            opened <= closed + 4 * 12 + 4,
+            "too many mounted choice nodes: {}",
+            opened - closed
         );
         for delta in [0, 600] {
             let time = now + Duration::from_millis(delta);

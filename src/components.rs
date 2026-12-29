@@ -148,8 +148,8 @@ pub(crate) fn chip_with_typography<'a, Message: 'a>(
         })
 }
 
-/// A compact standalone count/status badge. Use in a row or an iced stack.
-/// Counts above 99 are displayed as `99+`; zero is displayed deliberately.
+/// A standalone count badge. Counts above 99 display `99+`, and zero displays `0`.
+/// Use [`crate::badged`] to attach it to an icon or [`badge_text`] for a short status.
 #[cfg_attr(iced_m3_doc_media, doc = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/generated/badge-primary.md")))]
 pub fn badge<'a, Message: 'a>(count: u32) -> widget::Container<'a, Message, Theme> {
     badge_with_typography(count, &crate::Typography::default())
@@ -163,9 +163,55 @@ pub(crate) fn badge_with_typography<'a, Message: 'a>(
     } else {
         count.to_string()
     };
-    widget::container(typography.text(label, TypeScale::LabelSmall))
-        .padding([0.0, 5.0])
+    badge_label(label, typography)
+}
+
+/// A standalone status such as `NEW` or `LIVE`. Keeps the first four Unicode
+/// grapheme clusters after trimming and displays line breaks as spaces.
+/// Use [`crate::badged_text`] to attach the status to an icon.
+pub fn badge_text<'a, Message: 'a>(
+    label: impl AsRef<str>,
+) -> widget::Container<'a, Message, Theme> {
+    badge_text_with_typography(label.as_ref(), &crate::Typography::default())
+}
+
+pub(crate) fn badge_text_with_typography<'a, Message: 'a>(
+    label: &str,
+    typography: &crate::Typography,
+) -> widget::Container<'a, Message, Theme> {
+    use unicode_segmentation::UnicodeSegmentation;
+    let label = label
+        .trim()
+        .graphemes(true)
+        .take(4)
+        .map(|g| {
+            if g.chars().any(char::is_whitespace) {
+                " "
+            } else {
+                g
+            }
+        })
+        .collect();
+    badge_label(label, typography)
+}
+
+fn badge_label<'a, Message: 'a>(
+    label: String,
+    typography: &crate::Typography,
+) -> widget::Container<'a, Message, Theme> {
+    let style = typography.style(TypeScale::LabelSmall);
+    let height = style.line_height.max(16.);
+    let padding = 4.;
+    // A zero-height spacer sets a minimum diameter without constraining wide glyphs.
+    let content = widget::column![
+        widget::space().width(height - 2. * padding),
+        style.text(label).wrapping(widget::text::Wrapping::None),
+    ]
+    .align_x(iced::Alignment::Center);
+    widget::container(content)
+        .padding([0.0, padding])
         .center_x(Length::Shrink)
+        .center_y(height)
         .style(|theme: &Theme| widget::container::Style {
             background: Some(theme.colors.error.into()),
             text_color: Some(theme.colors.on_error),

@@ -104,6 +104,7 @@ impl Typography {
             typography: self.clone(),
             target_size: crate::TargetSize::Compact,
             recipe: crate::Recipe::Baseline,
+            indicator_duration: None,
         }
     }
     /// Resolve invalid numeric overrides to the unchanged baseline recipe.

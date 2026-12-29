@@ -117,10 +117,7 @@ impl<'a, Message: 'a, const N: usize> Control<'a, Message, N> {
                 std::array::from_fn(|i| {
                     let label = match &self.labels {
                         Some(labels) => labels[i].clone(),
-                        None => format!("{:.2}", values[i])
-                            .trim_end_matches('0')
-                            .trim_end_matches('.')
-                            .to_owned(),
+                        None => self.scale.label(values[i]),
                     };
                     self.typography
                         .text(label, self.label_role())

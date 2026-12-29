@@ -13,12 +13,20 @@ calendar navigation across months and years.
 ## Navigation and focus
 
 `focus::scope` handles Tab/Shift+Tab across enabled controls. Navigation bars,
-rails, tabs, radio groups and segmented/button groups expose one Tab stop;
-arrows move within them and Enter/Space activate on release. Home/End move to
-the first/last enabled action. Traversal remembers the most recently focused
-item; a new selection changes the next entry point without stealing focus.
+rails, tabs and segmented/button groups expose one Tab stop. Arrows move focus
+within them and Enter/Space activate on release. Home/End move to the first/last
+enabled action. Traversal remembers the most recently focused item. A new
+selection changes the next entry point without stealing focus.
 Use `focus::group_with_active(content, index)` for custom groups, counting enabled
 controls. Ordinary iced ID-based focus operations remain available.
+
+`radio_group` also exposes one Tab stop. Tab and Shift+Tab enter at the selected
+radio. With no enabled selection, Tab enters at the first enabled radio and
+Shift+Tab at the last. Entry leaves the value unchanged. Right/Down now select
+the next radio on key press and Left/Up select the previous one. Each repeat
+moves another step, skipping disabled choices and wrapping at either end.
+Home/End move focus only. Enter/Space select on release. Selecting the current
+value sends no message.
 
 Keyboard traversal reveals controls through nested horizontal and vertical
 scrollables. Scrollable groups also reveal the selected item on first layout or

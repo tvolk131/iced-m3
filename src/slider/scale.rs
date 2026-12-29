@@ -23,6 +23,35 @@ impl Scale {
             && self.range.end().is_finite()
             && self.range.end() > self.range.start()
     }
+    pub(super) fn label(&self, value: f32) -> String {
+        // The shortest decimal spellings of the origin and step describe the
+        // grid. Using the snapped value alone would expose e.g. 0.50100005.
+        let places = |n: f32| {
+            n.to_string()
+                .split_once('.')
+                .map_or(0, |(_, f)| f.len() as i32)
+        };
+        let precision = self
+            .step
+            .map_or(2, |step| places(*self.range.start()).max(places(step)));
+        // f64 keeps the decimal factor finite even for subnormal f32 steps.
+        let factor = 10_f64.powi(precision);
+        let rounded = ((f64::from(value) * factor).round_ties_even() / factor) as f32;
+        // The maximum can be off-grid. Never round two distinct stops onto
+        // the same label, even if the final interval is only one f32 apart.
+        let label =
+            if self.step.is_some() && (value == *self.range.end() || self.snap(rounded) != value) {
+                value
+            } else {
+                rounded
+            };
+        if label == 0. {
+            "0".into()
+        } else {
+            label.to_string()
+        }
+    }
+
     // Skip dense marks before iterating. Pointer and keyboard snapping stay active.
     pub(super) fn tick_fractions(&self, span: f32, spacing: f32) -> impl Iterator<Item = f32> {
         let min = f64::from(*self.range.start());

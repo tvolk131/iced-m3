@@ -151,7 +151,8 @@ pub use button::{
 pub use checkbox::{Checkbox, checkbox};
 pub use chip::{Chip, ChipVariant, assist_chip, filter_chip, input_chip, suggestion_chip};
 pub use components::{
-    Surface, SurfaceVariant, Switch, badge, chip, divider, icon_button, surface, switch, typography,
+    Surface, SurfaceVariant, Switch, badge, badge_text, chip, divider, icon_button, surface,
+    switch, typography,
 };
 pub use dialog::{Dialog, FullScreenDialog, dialog, full_screen_dialog};
 pub use motion_scheme::{MotionScheme, MotionSpeed, Spring};
@@ -172,7 +173,7 @@ pub use time_picker::{
     InvalidTime, Time, TimePart, TimePicker, scroll_time_picker, time_input, time_picker,
 };
 
-pub use variants::{Card, badge_dot, badged, card, rich_tooltip, vertical_divider};
+pub use variants::{Card, badge_dot, badged, badged_text, card, rich_tooltip, vertical_divider};
 
 pub use carousel::{Carousel, CarouselVariant, carousel, lazy_carousel};
 

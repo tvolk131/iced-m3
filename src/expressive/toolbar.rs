@@ -156,6 +156,7 @@ impl<'a, Message: 'a> From<Toolbar<'a, Message>> for Element<'a, Message> {
 /// An icon action with a text label for the overflow menu.
 pub struct ToolbarAction<'a, Message> {
     label: String,
+    key: Option<String>,
     icon: Box<dyn Fn() -> Element<'a, Message> + 'a>,
     message: Message,
     disabled: bool,
@@ -170,11 +171,17 @@ impl<'a, Message> ToolbarAction<'a, Message> {
     ) -> Self {
         Self {
             label: label.into(),
+            key: None,
             icon: Box::new(move || icon.clone().into()),
             message,
             disabled: false,
             selected: false,
         }
+    }
+    /// Identify this action across rebuilds even when labels are reused.
+    pub fn key(mut self, key: impl ToString) -> Self {
+        self.key = Some(key.to_string());
+        self
     }
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
@@ -253,11 +260,13 @@ impl Plan {
 impl<'a, Message: Clone + 'a> Adaptive<'a, Message> {
     fn build(&self, plan: Plan) -> Element<'a, Message> {
         let style = self.style;
+        use crate::menu::identity::{Identity, duplicates};
+        let duplicate = duplicates(self.actions.iter().map(|a| a.label.as_str()));
         let mut items: Vec<_> = self.actions[..plan.visible]
             .iter()
             .map(|action| {
                 let selected = action.selected;
-                crate::icon_button((action.icon)())
+                let button = crate::icon_button((action.icon)())
                     .target_size(TargetSize::Touch)
                     .palette(move |theme| {
                         let c = theme.colors;
@@ -270,18 +279,25 @@ impl<'a, Message: Clone + 'a> Adaptive<'a, Message> {
                         }
                     })
                     .on_press(action.message.clone())
-                    .disabled(action.disabled)
-                    .into()
+                    .disabled(action.disabled);
+                Identity::new(
+                    &action.label,
+                    action.key.as_deref(),
+                    duplicate.contains(action.label.as_str()),
+                )
+                .guard(button)
             })
             .collect();
         if plan.overflow {
             let hidden = &self.actions[plan.visible..];
             let disabled = hidden.iter().all(|action| action.disabled);
             let choices = hidden.iter().map(|action| {
-                MenuItem::new(&action.label, action.message.clone())
+                let mut item = MenuItem::new(&action.label, action.message.clone())
                     .leading((action.icon)())
                     .selected(action.selected)
-                    .disabled(action.disabled)
+                    .disabled(action.disabled);
+                item.key.clone_from(&action.key);
+                item
             });
             static MORE: std::sync::OnceLock<iced::advanced::svg::Handle> =
                 std::sync::OnceLock::new();

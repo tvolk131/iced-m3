@@ -48,6 +48,43 @@ requesting frames after measured transitions settle. Traveling waves continue
 only while visible, active, unpaused, permitted by reduced-motion settings and
 showing a nonzero wave.
 
+## Changing the motion preference
+
+When the application builds its view, use the same theme it returns from
+iced's theme callback. Recreate the widget factory when the preference changes.
+
+```rust
+use iced_m3::{Element, Theme};
+
+fn view(theme: &Theme) -> Element<'static, ()> {
+    let widgets = theme.widgets();
+    iced::widget::column![
+        widgets.loading_indicator(),
+        widgets.linear_progress(0.5).wavy(true),
+        widgets.circular_progress(0.).indeterminate(true),
+    ]
+    .into()
+}
+```
+
+The factory supplies the effective motion duration before the first update.
+Under reduced motion these indicators can go straight to idle. Restoring
+motion wakes visible, unpaused loading indicators and traveling waves on the
+first redraw. A zero `theme.motion.medium` also disables motion.
+
+The free builders work with ordinary iced view rebuilds too. iced 0.14
+schedules redraws during update and supplies the theme during draw. A visible
+indicator that could animate can request one follow-up frame after a rebuild
+or after scrolling back into view to check the new setting. If motion remains
+reduced, it returns to idle without polling. Paused and fully clipped indicators
+do not request this frame.
+
+If a custom host changes only the theme passed to `UserInterface::draw`, the
+preceding update has no signal that motion changed. Rebuild the view on that
+change or have the host schedule one more redraw after drawing with motion
+restored. For a cached subtree such as `iced::widget::lazy`, include the
+effective motion duration in its dependencies.
+
 ## Shape and motion references
 
 Geometry and loading-motion reference: Material Components for Android

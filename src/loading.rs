@@ -1,6 +1,6 @@
 //! Material Expressive loading indicator with canonical rounded shape morphs.
 //! Uses generated AndroidX cubic pairs and the Android 650ms spring cadence.
-use crate::{Element, Theme, tokens};
+use crate::{Element, Theme, progress::IndicatorMotion};
 use iced::advanced::{
     Clipboard, Layout, Shell, Widget, layout, renderer,
     svg::{Handle, Renderer as _, Svg},
@@ -27,6 +27,7 @@ pub struct LoadingIndicator {
     size: f32,
     contained: bool,
     paused: bool,
+    duration: Option<Duration>,
 }
 /// See the [component showcase](crate::guide::components::loading_indicator) for variants and motion.
 #[cfg_attr(iced_m3_doc_media, doc = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/generated/loading_indicator-primary.md")))]
@@ -35,9 +36,15 @@ pub fn loading_indicator() -> LoadingIndicator {
         size: 48.0,
         contained: false,
         paused: false,
+        duration: None,
     }
 }
 impl LoadingIndicator {
+    pub(crate) fn with_duration(mut self, duration: Option<Duration>) -> Self {
+        self.duration = duration;
+        self
+    }
+
     pub fn size(mut self, size: f32) -> Self {
         if size.is_finite() {
             self.size = size.max(8.0);
@@ -58,8 +65,8 @@ impl LoadingIndicator {
 }
 struct State {
     elapsed: Duration,
-    last: Option<Instant>,
-    motion: Cell<tokens::Motion>,
+    last: Cell<Option<Instant>>,
+    motion: IndicatorMotion,
     path: RefCell<Option<(u64, Handle)>>,
 }
 impl Widget<(), Theme, Renderer> for LoadingIndicator {
@@ -69,10 +76,16 @@ impl Widget<(), Theme, Renderer> for LoadingIndicator {
     fn state(&self) -> tree::State {
         tree::State::new(State {
             elapsed: Duration::ZERO,
-            last: None,
-            motion: Cell::new(tokens::Motion::default()),
+            last: Cell::new(None),
+            motion: IndicatorMotion::new(self.duration),
             path: RefCell::new(None),
         })
+    }
+    fn diff(&self, tree: &mut Tree) {
+        tree.state
+            .downcast_ref::<State>()
+            .motion
+            .rebuild(self.duration);
     }
     fn size(&self) -> Size<Length> {
         Size::new(Length::Fixed(self.size), Length::Fixed(self.size))
@@ -93,19 +106,17 @@ impl Widget<(), Theme, Renderer> for LoadingIndicator {
     ) {
         let state = t.state.downcast_mut::<State>();
         if let Event::Window(window::Event::RedrawRequested(now)) = e {
-            if !self.paused
-                && !state.motion.get().medium.is_zero()
-                && l.bounds()
-                    .intersection(v)
-                    .is_some_and(|bounds| bounds.width > 0.0 && bounds.height > 0.0)
-            {
-                if let Some(last) = state.last {
+            let visible = l
+                .bounds()
+                .intersection(v)
+                .is_some_and(|bounds| bounds.width > 0.0 && bounds.height > 0.0);
+            if state.motion.active(e, visible, self.paused) {
+                if let Some(last) = state.last.replace(Some(*now)) {
                     state.elapsed += now.saturating_duration_since(last);
                 }
-                state.last = Some(*now);
                 s.request_redraw();
             } else {
-                state.last = None;
+                state.last.set(None);
             }
         }
     }
@@ -124,7 +135,7 @@ impl Widget<(), Theme, Renderer> for LoadingIndicator {
             return;
         };
         let state = t.state.downcast_ref::<State>();
-        state.motion.set(theme.effective_motion());
+        let reduced = state.motion.observe(theme).is_zero();
         if self.contained {
             r.fill_quad(
                 renderer::Quad {
@@ -138,7 +149,8 @@ impl Widget<(), Theme, Renderer> for LoadingIndicator {
                 theme.colors.primary_container,
             );
         }
-        let elapsed = if theme.effective_motion().medium.is_zero() {
+        let elapsed = if reduced {
+            state.last.set(None);
             Duration::ZERO
         } else {
             state.elapsed

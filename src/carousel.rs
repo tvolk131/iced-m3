@@ -20,9 +20,15 @@ pub enum CarouselVariant {
     Uncontained,
     FullScreen,
 }
+impl CarouselVariant {
+    fn is_hero(self) -> bool {
+        matches!(self, Self::Hero | Self::HeroCenter)
+    }
+}
 /// See the [rendered examples](crate::guide::components::carousel).
 pub struct Carousel<'a, Message> {
     items: RefCell<Vec<Element<'a, Message>>>,
+    layouts: Vec<ItemLayout>,
     count: usize,
     factory: Option<Box<dyn Fn(usize) -> Element<'a, Message> + 'a>>,
     selected: usize,
@@ -42,6 +48,7 @@ pub fn carousel<'a, Message>(
     Carousel {
         count: items.len(),
         items: RefCell::new(items),
+        layouts: Vec::new(),
         factory: None,
         selected,
         on_select: None,
@@ -130,6 +137,7 @@ impl<'a, Message> Carousel<'a, Message> {
 struct Gesture {
     start: Point,
     index: f32,
+    selected: usize,
     last: Point,
     sampled: Instant,
     velocity: f32,
@@ -140,9 +148,39 @@ struct State {
     focus: crate::focus::Focus,
     gesture: Option<Gesture>,
     first: usize,
+    visible: std::ops::Range<usize>,
+    pending_cancel: std::collections::BTreeSet<usize>,
     dragging: bool,
     wheel: f32,
     motion: Cell<tokens::Motion>,
+    reduced: Cell<bool>,
+}
+
+fn include_visible(range: &mut std::ops::Range<usize>, index: usize) {
+    if range.start == range.end {
+        *range = index..index + 1;
+    } else {
+        range.start = range.start.min(index);
+        range.end = range.end.max(index + 1);
+    }
+}
+
+// iced first supplies the theme at draw time. Keep a single measured subtree
+// and position it against either mask, including on that very first draw.
+struct ItemLayout {
+    content: layout::Node,
+    fitted: Rectangle,
+    fixed: Rectangle,
+}
+impl ItemLayout {
+    fn at(&self, bounds: Rectangle, reduced: bool) -> (Rectangle, Layout<'_>) {
+        let mask = if reduced { self.fixed } else { self.fitted } + Vector::new(bounds.x, bounds.y);
+        let x = mask.x + (mask.width - self.fixed.width) / 2.;
+        (
+            mask,
+            Layout::with_offset(Vector::new(x, mask.y), &self.content),
+        )
+    }
 }
 impl<Message> Widget<Message, Theme, Renderer> for Carousel<'_, Message> {
     fn tag(&self) -> tree::Tag {
@@ -154,9 +192,12 @@ impl<Message> Widget<Message, Theme, Renderer> for Carousel<'_, Message> {
             focus: Default::default(),
             gesture: None,
             first: 0,
+            visible: 0..0,
+            pending_cancel: Default::default(),
             dragging: false,
             wheel: 0.0,
             motion: Cell::new(tokens::Motion::default()),
+            reduced: Cell::new(false),
         })
     }
     fn children(&self) -> Vec<Tree> {
@@ -170,11 +211,15 @@ impl<Message> Widget<Message, Theme, Renderer> for Carousel<'_, Message> {
             t.state.downcast_mut::<State>().first = 0;
             t.diff_children(&self.items.borrow());
         }
+        let state = t.state.downcast_mut::<State>();
         if self.on_select.is_none() {
-            let state = t.state.downcast_mut::<State>();
             state.gesture = None;
             state.dragging = false;
             state.focus = Default::default();
+        }
+        // A release may be the first event after a controlled jump.
+        if !state.dragging && state.motion.get().medium.is_zero() {
+            state.position = Transition::standard(self.selected.min(self.last()) as f32);
         }
     }
     fn size(&self) -> Size<Length> {
@@ -189,17 +234,18 @@ impl<Message> Widget<Message, Theme, Renderer> for Carousel<'_, Message> {
         let plan = self.plan(size.width);
         let position = t.state.downcast_ref::<State>().position.value;
         if self.factory.is_some() {
-            let range = plan.visible_range(position, self.count);
+            let range = plan.visible_range(position);
             if t.state.downcast_ref::<State>().first != range.start
                 || self.items.borrow().len() != range.len()
             {
                 self.mount(t, range);
             }
         }
-        let first = t.state.downcast_ref::<State>().first;
+        let state = t.state.downcast_mut::<State>();
+        let first = state.first;
         let geometry = plan.geometry(position, first..first + self.items.borrow().len());
         let full_width = plan.pitch - self.spacing;
-        let children = self
+        self.layouts = self
             .items
             .get_mut()
             .iter_mut()
@@ -210,25 +256,44 @@ impl<Message> Widget<Message, Theme, Renderer> for Carousel<'_, Message> {
                 let content = item
                     .as_widget_mut()
                     .layout(&mut t.children[i], r, &layout::Limits::new(bounds, bounds))
-                    .move_to(Point::new((width - full_width) / 2.0, 0.0));
-                layout::Node::with_children(Size::new(width, size.height), vec![content])
-                    .move_to(Point::new(x, 0.0))
+                    .move_to(Point::ORIGIN);
+                let slot = ItemLayout {
+                    content,
+                    fitted: Rectangle::new(Point::new(x, 0.), Size::new(width, size.height)),
+                    fixed: Rectangle::new(
+                        Point::new(plan.fixed_x(position, first + i), 0.),
+                        bounds,
+                    ),
+                };
+                let viewport = Rectangle::with_size(size);
+                let (mask, layout) = slot.at(viewport, state.reduced.get());
+                if state.visible.contains(&(first + i)) && !mask.intersects(&viewport) {
+                    crate::focus::clear(item, &mut t.children[i], layout, r);
+                    // Multiple layouts can run before the next update. Carry
+                    // cancellation across an immediate jump away and back.
+                    state.pending_cancel.insert(first + i);
+                }
+                slot
             })
             .collect();
-        layout::Node::with_children(size, children)
+        layout::Node::new(size)
     }
     fn operate(&mut self, t: &mut Tree, l: Layout<'_>, r: &Renderer, o: &mut dyn Operation) {
+        let state = t.state.downcast_mut::<State>();
         if self.on_select.is_some() && self.count > 0 {
-            let state = t.state.downcast_mut::<State>();
             let id = state.focus.id.clone();
             o.focusable(Some(&id), l.bounds(), &mut state.focus);
         }
+        let reduced = state.reduced.get();
         o.container(None, l.bounds());
         o.traverse(&mut |o| {
             for (i, item) in self.items.get_mut().iter_mut().enumerate() {
-                if l.child(i).bounds().intersection(&l.bounds()).is_some() {
+                let (mask, content) = self.layouts[i].at(l.bounds(), reduced);
+                if mask.intersects(&l.bounds()) {
+                    // Tab and programmatic focus can arrive before the first update.
+                    include_visible(&mut state.visible, state.first + i);
                     item.as_widget_mut()
-                        .operate(&mut t.children[i], l.child(i).child(0), r, o);
+                        .operate(&mut t.children[i], content, r, o);
                 }
             }
         });
@@ -274,6 +339,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Carousel<'_, Message> {
                     state.gesture = cursor.position().map(|p| Gesture {
                         start: p,
                         index: state.position.value.min(plan.max),
+                        selected: self.selected.min(self.last()),
                         last: p,
                         sampled: now,
                         velocity: 0.,
@@ -297,10 +363,14 @@ impl<Message> Widget<Message, Theme, Renderer> for Carousel<'_, Message> {
                     if dx.abs() > 8.0 || state.dragging {
                         cancel = !state.dragging;
                         state.dragging = true;
-                        let step = plan.pitch;
-                        state.position = Transition::standard(
-                            (gesture.index - dx / step.max(1.0)).clamp(0.0, plan.max),
-                        );
+                        let travel = -dx / plan.pitch;
+                        let travel = if self.variant.is_hero() {
+                            travel.clamp(-1., 1.)
+                        } else {
+                            travel
+                        };
+                        state.position =
+                            Transition::standard((gesture.index + travel).clamp(0., plan.max));
                         shell.invalidate_layout();
                         consume = true;
                     }
@@ -323,13 +393,23 @@ impl<Message> Widget<Message, Theme, Renderer> for Carousel<'_, Message> {
                             0.
                         };
                         let target = (state.position.value + coast).clamp(0., plan.max);
-                        proposal = Some(
-                            if plan.max > 0. && (target >= plan.max || target.round() >= plan.max) {
-                                self.last()
-                            } else {
-                                target.round() as usize
-                            },
-                        );
+                        let index = if plan.max > 0.
+                            && (target >= plan.max || target.round() >= plan.max)
+                        {
+                            self.last()
+                        } else {
+                            target.round() as usize
+                        };
+                        // At the far edge the scroll offset can be fractional,
+                        // so bound the logical selection separately from travel.
+                        proposal = Some(if self.variant.is_hero() {
+                            index.clamp(
+                                gesture.selected.saturating_sub(1),
+                                gesture.selected.saturating_add(1),
+                            )
+                        } else {
+                            index
+                        });
                         consume = true;
                     }
                     state.gesture = None;
@@ -379,45 +459,65 @@ impl<Message> Widget<Message, Theme, Renderer> for Carousel<'_, Message> {
                 shell.invalidate_layout();
             }
         }
-        if cancel {
-            let mut dropped = Vec::new();
-            let mut local = Shell::new(&mut dropped);
-            crate::activity::interaction(|| {
-                for (i, item) in self.items.get_mut().iter_mut().enumerate() {
-                    item.as_widget_mut().update(
-                        &mut t.children[i],
-                        &Event::Window(window::Event::Unfocused),
-                        l.child(i).child(0),
-                        mouse::Cursor::Unavailable,
-                        r,
-                        clipboard,
-                        &mut local,
-                        viewport,
-                    );
-                }
-            });
-        }
         if consume {
             shell.capture_event();
             shell.request_redraw();
-            return;
         }
-        let clip = l
-            .bounds()
-            .intersection(viewport)
-            .unwrap_or(Rectangle::new(Point::ORIGIN, Size::ZERO));
+        let clip = l.bounds().intersection(viewport).unwrap_or_default();
+        let targeted = matches!(
+            event,
+            Event::Keyboard(
+                keyboard::Event::KeyPressed { .. } | keyboard::Event::KeyReleased { .. }
+            ) | Event::InputMethod(
+                iced::advanced::input_method::Event::Preedit(..)
+                    | iced::advanced::input_method::Event::Commit(_)
+            )
+        );
+        let mut routed = state.focus.focused;
+        let mut visible = 0..0;
         for (i, item) in self.items.get_mut().iter_mut().enumerate() {
+            let index = state.first + i;
+            let (mask, content) = self.layouts[i].at(l.bounds(), state.reduced.get());
+            let item_clip = mask.intersection(&clip);
+            if item_clip.is_some() {
+                include_visible(&mut visible, index);
+            }
+            let leaving = item_clip.is_none() && state.visible.contains(&index);
+            let pending = state.pending_cancel.contains(&index);
+            let child = &mut t.children[i];
+            if pending || leaving || (cancel && item_clip.is_some()) {
+                cancel_interaction(item, child, content, r, clipboard, viewport);
+                if leaving && !pending {
+                    crate::focus::clear(item, child, content, r);
+                }
+            }
+            if consume {
+                continue;
+            }
+            if targeted {
+                if routed
+                    || item_clip.is_none()
+                    || !crate::focus::has_focus(item, child, content, r)
+                {
+                    continue;
+                }
+                routed = true;
+            }
+            // Native children can ignore the viewport for hit testing. Keep
+            // their cursor out of adjacent masks while still delivering cleanup,
+            // modifier changes and window lifecycle events to mounted children.
+            let item_clip = item_clip.unwrap_or_default();
+            let cursor = if cursor.land().is_over(item_clip) {
+                cursor
+            } else {
+                mouse::Cursor::Unavailable
+            };
             item.as_widget_mut().update(
-                &mut t.children[i],
-                event,
-                l.child(i).child(0),
-                cursor,
-                r,
-                clipboard,
-                shell,
-                &l.child(i).bounds().intersection(&clip).unwrap_or_default(),
+                child, event, content, cursor, r, clipboard, shell, &item_clip,
             );
         }
+        state.visible = visible;
+        state.pending_cancel.clear();
     }
     fn draw(
         &self,
@@ -430,28 +530,30 @@ impl<Message> Widget<Message, Theme, Renderer> for Carousel<'_, Message> {
         v: &Rectangle,
     ) {
         use iced::advanced::Renderer as _;
+        let state = t.state.downcast_ref::<State>();
+        state.motion.set(theme.effective_motion());
+        state.reduced.set(theme.is_reduced_motion());
         let Some(clip) = l.bounds().intersection(v) else {
             return;
         };
-        let state = t.state.downcast_ref::<State>();
-        state.motion.set(theme.effective_motion());
         r.with_layer(clip, |r| {
             for (i, item) in self.items.borrow().iter().enumerate() {
-                if let Some(item_clip) = l.child(i).bounds().intersection(&clip) {
+                let (mask, content) = self.layouts[i].at(l.bounds(), state.reduced.get());
+                if let Some(item_clip) = mask.intersection(&clip) {
                     r.with_layer(item_clip, |r| {
                         item.as_widget().draw(
                             &t.children[i],
                             r,
                             theme,
                             style,
-                            l.child(i).child(0),
+                            content,
                             c,
                             &item_clip,
                         )
                     });
                     rounded_mask(
                         r,
-                        l.child(i).bounds(),
+                        mask,
                         item_clip,
                         self.background.unwrap_or(theme.colors.surface),
                         theme.shapes.radius(crate::ShapeScale::ExtraLarge),
@@ -483,25 +585,21 @@ impl<Message> Widget<Message, Theme, Renderer> for Carousel<'_, Message> {
         v: &Rectangle,
         r: &Renderer,
     ) -> mouse::Interaction {
-        if t.state.downcast_ref::<State>().dragging {
+        let state = t.state.downcast_ref::<State>();
+        if state.dragging {
             return mouse::Interaction::Grabbing;
         }
         self.items
             .borrow()
             .iter()
             .enumerate()
-            .map(|(i, item)| {
-                item.as_widget().mouse_interaction(
-                    &t.children[i],
-                    l.child(i).child(0),
-                    c,
-                    &l.child(i)
-                        .bounds()
-                        .intersection(&l.bounds())
-                        .and_then(|bounds| bounds.intersection(v))
-                        .unwrap_or_default(),
-                    r,
-                )
+            .filter_map(|(i, item)| {
+                let (mask, content) = self.layouts[i].at(l.bounds(), state.reduced.get());
+                let clip = mask.intersection(&l.bounds())?.intersection(v)?;
+                c.is_over(clip).then(|| {
+                    item.as_widget()
+                        .mouse_interaction(&t.children[i], content, c, &clip, r)
+                })
             })
             .max()
             .unwrap_or_default()
@@ -514,6 +612,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Carousel<'_, Message> {
         v: &Rectangle,
         tr: Vector,
     ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
+        let reduced = t.state.downcast_ref::<State>().reduced.get();
         let overlays = self
             .items
             .get_mut()
@@ -521,17 +620,42 @@ impl<Message> Widget<Message, Theme, Renderer> for Carousel<'_, Message> {
             .zip(t.children.iter_mut())
             .enumerate()
             .filter_map(|(i, (item, tree))| {
-                let clip = l
-                    .child(i)
-                    .bounds()
-                    .intersection(&l.bounds())?
-                    .intersection(v)?;
-                item.as_widget_mut()
-                    .overlay(tree, l.child(i).child(0), r, &clip, tr)
+                let (mask, content) = self.layouts[i].at(l.bounds(), reduced);
+                let clip = mask.intersection(&l.bounds())?.intersection(v)?;
+                item.as_widget_mut().overlay(tree, content, r, &clip, tr)
             })
             .collect::<Vec<_>>();
         (!overlays.is_empty()).then(|| overlay::Group::with_children(overlays).overlay())
     }
+}
+
+fn cancel_interaction<Message>(
+    item: &mut Element<'_, Message>,
+    tree: &mut Tree,
+    layout: Layout<'_>,
+    renderer: &Renderer,
+    clipboard: &mut dyn Clipboard,
+    viewport: &Rectangle,
+) {
+    crate::activity::interaction(|| {
+        // Native buttons and text inputs need a release to end a held press
+        // or drag. Use an unavailable cursor and suppress synthetic messages.
+        for event in [
+            Event::Window(window::Event::Unfocused),
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+        ] {
+            item.as_widget_mut().update(
+                tree,
+                &event,
+                layout,
+                mouse::Cursor::Unavailable,
+                renderer,
+                clipboard,
+                &mut Shell::new(&mut Vec::new()),
+                viewport,
+            );
+        }
+    });
 }
 impl<'a, Message: 'a> From<Carousel<'a, Message>> for Element<'a, Message> {
     fn from(value: Carousel<'a, Message>) -> Self {

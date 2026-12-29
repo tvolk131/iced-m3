@@ -29,6 +29,113 @@ fn ui(
 fn mark() -> Element<'static, Message> {
     Element::new(crate::glyph::Glyph::Search)
 }
+
+#[test]
+fn badge_overflow_matches_a_standalone_badge_without_resizing_the_icon() {
+    use iced::advanced::widget::{Operation, operation};
+    for scale in [1., 2.] {
+        let mut theme = theme(false);
+        theme.typography = theme.typography.scaled(scale);
+        let widgets = theme.widgets();
+        let size = Size::new(160., 100.);
+        for side in [16., 24., 40.] {
+            let icon = widget::space().width(side).height(side);
+            let anchor = widget::container(widgets.badged(icon, Some(105))).id("anchor");
+            let mut anchored =
+                Harness::<Message>::new(widget::container(anchor).padding(24), size, theme.clone());
+            let mut query = iced_test::Selector::find(widget::Id::new("anchor"));
+            anchored.operate(&mut operation::black_box(&mut query));
+            let operation::Outcome::Some(Some(found)) = query.finish() else {
+                panic!("Missing badge anchor")
+            };
+            assert_eq!(
+                found.visible_bounds().unwrap().size(),
+                Size::new(side, side)
+            );
+            let height = 16. * scale;
+            let left = 24. + side - 12.;
+            let top = 24. + 14. - height;
+            let label = anchored.find("99+");
+            assert_eq!((label.x, label.y, label.height), (left + 4., top, height));
+            let mut standalone = Harness::<Message>::new(
+                widget::container(widgets.badge(105)).padding(iced::padding::left(left).top(top)),
+                size,
+                theme.clone(),
+            );
+            assert!(
+                anchored.frame() == standalone.frame(),
+                "side={side}, scale={scale}"
+            );
+        }
+    }
+}
+
+#[test]
+fn badge_dot_fits_the_corner_and_overflow_does_not_extend_the_hit_area() {
+    let size = Size::new(96., 72.);
+    let target =
+        || widget::mouse_area(widget::space().width(24).height(24)).on_press(Message::Action);
+    let mut anchored = ui(crate::badged(target(), None), size, false);
+    let mut expected = ui(
+        widget::container(crate::badge_dot()).padding(iced::padding::left(18)),
+        size,
+        false,
+    );
+    assert!(anchored.frame() == expected.frame());
+
+    anchored.rebuild(host(crate::badged(target(), Some(105))));
+    // Both points are on the badge. Only the second is inside the 24px target.
+    for (x, expected_actions) in [(48., 0), (36., 1)] {
+        anchored.move_to((x, 24.));
+        anchored.down();
+        anchored.up();
+        assert_eq!(anchored.messages.len(), expected_actions);
+    }
+}
+
+#[test]
+fn badge_digits_have_a_minimum_diameter_and_status_keeps_four_whole_graphemes() {
+    let mut ui = ui(
+        widget::row![
+            crate::badge(0),
+            crate::badge_text("Cafe\u{301}teria"),
+            crate::badged_text(super::icon::Icon, "A\r\nBCDEF"),
+        ]
+        .spacing(12),
+        Size::new(280., 80.),
+        false,
+    );
+    assert_eq!(ui.find("0").center_x(), 16. + 8.);
+    let text = ui.find("Cafe\u{301}");
+    assert_eq!(text.x, 16. + 16. + 12. + 4.);
+    assert_eq!(text.height, 16.);
+    assert_eq!(ui.find("A BC").height, 16.);
+}
+
+#[test]
+#[ignore = "reference suite; run with --ignored"]
+fn visual_references_badge_anchors() {
+    for dark in [false, true] {
+        let case = super::themed_name("badges", dark);
+        for scale in [1., 2.] {
+            let mut theme = theme(dark);
+            theme.typography = theme.typography.scaled(scale);
+            let w = theme.widgets();
+            let content = widget::row![
+                w.badged(super::icon::Icon, None),
+                w.badged(super::icon::Icon, Some(7)),
+                w.badged(super::icon::add().size(16), Some(100)),
+                w.badged(super::icon::Icon, Some(105)),
+                w.badged_text(super::icon::Icon, "LIVE"),
+            ]
+            .spacing(56)
+            .padding(28);
+            Harness::<Message>::new(content, Size::new(420., 80.), theme)
+                .capture(&format!("{case}/scale-{scale}"));
+        }
+    }
+}
+
 fn field(
     variant: TextFieldVariant,
     value: &str,

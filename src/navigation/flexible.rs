@@ -41,17 +41,13 @@ pub(super) fn destination<'a, Value: 'a, Message: Clone + 'a>(
     } else {
         item.icon
     };
-    let icon = widget::container(artwork).center_x(24).center_y(24);
-    let icon = if let Some(count) = item.badge {
-        widget::stack![
-            widget::container(icon).center_x(40).center_y(32),
-            widget::container(crate::components::badge_with_typography(count, typography))
-                .align_right(Length::Fill)
-                .align_top(Length::Fill)
-        ]
-        .into()
+    let icon_badge = item.badge.filter(|_| !expanded);
+    let icon = badged_icon(artwork, icon_badge, typography);
+    let icon = if icon_badge.is_some() {
+        // Reserve space beside a horizontal label for a trailing 99+ badge.
+        widget::container(icon).center_x(48).center_y(32).into()
     } else {
-        icon.into()
+        icon
     };
     let label = if matches!(arrangement, Arrangement::Bar { .. }) {
         let style = typography.style(role);
@@ -60,14 +56,12 @@ pub(super) fn destination<'a, Value: 'a, Message: Clone + 'a>(
                 .font(style.font)
                 .shrink(),
         )
+    } else if expanded {
+        expanded_label(item.label, item.badge, typography)
     } else {
         typography
             .text(item.label, role)
-            .align_x(if expanded {
-                iced::Alignment::Start
-            } else {
-                iced::Alignment::Center
-            })
+            .align_x(iced::Alignment::Center)
             .into()
     };
     let body = Item {

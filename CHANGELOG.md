@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- Cancel a held menu, select or toolbar action if its target changes. Use
+  `.key(...)` on menu items and toolbar actions or `.option_key(...)` on a
+  select for stable identity when labels repeat or change meaning.
+  Re-enabling a menu item now retains its action.
+- Select and suggestion popups keep only nearby rows mounted. Keyboard jumps
+  and type-ahead still reach the entire list. Outside taps dismiss menus.
+- Carousel items lose keyboard focus and held presses when they leave view.
+  Hero drags move one item at a time. Reduced motion keeps item sizes fixed.
+- Radio group arrows now select as they move. Shift+Tab enters an unselected
+  group at the last enabled radio. Checkboxes, switches and radios respond
+  to touch, including switch drags.
+- Stop fully clipped selection controls from requesting animation frames.
+  Loading and progress indicators resume when a view rebuild restores motion.
+  The theme widget factory also offers motion-aware indicator constructors.
+- Anchor count badges to icons without wrapping or resizing the target.
+  Expanded navigation rails show counts next to labels. Add `badge_text` and
+  `badged_text` for short status labels. Slider value bubbles distinguish
+  fine steps and off-grid endpoints.
+
 - Build menu rows when the popup opens. Selects release their rows and
   type-ahead labels after the exit animation. Preserve scrolling and focus
   across open-view rebuilds and keep text behind a fading menu from showing
