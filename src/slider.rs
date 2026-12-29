@@ -158,6 +158,72 @@ impl<'a, Message> Slider<'a, Message> {
             height: 0.0,
         }
     }
+    // A single slider has an active start. A range slider may have inactive
+    // track at both ends. The handles are ordered in track coordinates.
+    pub(crate) fn draw_marks(
+        &self,
+        track: Rectangle,
+        handles: &[f32],
+        enabled: bool,
+        theme: &Theme,
+        quad: &mut impl FnMut(Rectangle, f32, iced::Color),
+    ) {
+        let c = theme.colors;
+        let thumb = tokens::size::SLIDER_THUMB / 2.0;
+        let stop = tokens::size::SLIDER_STOP;
+        let left = track.x;
+        let right = track.x + track.width;
+        let first = handles[0];
+        let last = handles[handles.len() - 1];
+        let start_stop = enabled && handles.len() == 2 && first - left >= thumb + stop;
+        let end_stop = enabled && right - last >= thumb + stop;
+        let mut dot = |x, diameter: f32, color| {
+            let radius = diameter / 2.0;
+            quad(
+                Rectangle::new(
+                    Point::new(x - radius, track.y - radius),
+                    Size::new(diameter, diameter),
+                ),
+                radius,
+                color,
+            );
+        };
+        if start_stop {
+            dot(left + stop / 2.0, stop, c.on_secondary_container);
+        }
+        if end_stop {
+            dot(right - stop / 2.0, stop, c.on_secondary_container);
+        }
+        let Some(step) = self.step.filter(|_| self.ticks && self.valid()) else {
+            return;
+        };
+        let min = *self.range.start() as f64;
+        let count = ((*self.range.end() as f64 - min) / step as f64).floor();
+        // Dense steps stay interactive even when the ticks cannot be separated.
+        if count > (track.width / 4.0) as f64 {
+            return;
+        }
+        for index in 0..=count as u32 {
+            let t = self.fraction((min + index as f64 * step as f64) as f32);
+            let x = left + t * track.width;
+            if handles
+                .iter()
+                .any(|handle| (x - handle).abs() <= thumb + 1.0)
+                || (start_stop && x - left <= stop + 1.0)
+                || (end_stop && right - x <= stop + 1.0)
+            {
+                continue;
+            }
+            let color = if !enabled {
+                alpha(c.on_surface, 0.38)
+            } else if (handles.len() == 1 || x > first) && x < last {
+                c.on_primary
+            } else {
+                c.on_surface_variant
+            };
+            dot(x, 2.0, color);
+        }
+    }
     pub(crate) fn hit_bounds(&self, bounds: Rectangle) -> Rectangle {
         Rectangle {
             y: bounds.y + (bounds.height - tokens::size::SLIDER_TARGET).max(0.0),
@@ -493,7 +559,7 @@ impl<'a, Message: Clone + 'a> Widget<Message, Theme, Renderer> for Slider<'a, Me
                 Event::Window(window::Event::Unfocused) | Event::Mouse(mouse::Event::CursorLeft)
             );
         let changed = state.hover.set_motion(
-            if hovered { 0.08 } else { 0.0 },
+            if hovered { tokens::state::HOVER } else { 0.0 },
             now,
             state.motion.get().short,
             state.motion.get().effects(crate::MotionSpeed::Fast),
@@ -620,38 +686,7 @@ impl<'a, Message: Clone + 'a> Widget<Message, Theme, Renderer> for Slider<'a, Me
                 rail,
                 inactive,
             );
-            if self.ticks
-                && self.valid()
-                && let Some(step) = self.step
-            {
-                let count =
-                    ((*self.range.end() as f64 - *self.range.start() as f64) / step as f64).floor();
-                // Dense steps stay interactive; omit ticks that cannot be visually separated.
-                if count <= (track.width / 4.0) as f64 {
-                    for index in 0..=count as u32 {
-                        let t = self.fraction(
-                            (*self.range.start() as f64 + index as f64 * step as f64) as f32,
-                        );
-                        let tx = track.x + t * track.width;
-                        if (tx - x).abs() > thumb + 1.0 {
-                            quad(
-                                Rectangle::new(
-                                    Point::new(tx - 1.0, track.y - 1.0),
-                                    Size::new(2.0, 2.0),
-                                ),
-                                1.0,
-                                if !enabled {
-                                    alpha(c.on_surface, 0.38)
-                                } else if t < fraction {
-                                    c.on_primary
-                                } else {
-                                    c.on_surface_variant
-                                },
-                            );
-                        }
-                    }
-                }
-            }
+            self.draw_marks(track, &[x], enabled, theme, &mut quad);
             let halo = Rectangle::new(
                 Point::new(x - halo_radius, track.y - halo_radius),
                 Size::new(
@@ -666,7 +701,7 @@ impl<'a, Message: Clone + 'a> Widget<Message, Theme, Renderer> for Slider<'a, Me
                     alpha(
                         c.primary,
                         if state.focus.focused && state.focus.visible {
-                            0.12
+                            tokens::state::FOCUS
                         } else {
                             state.hover.value
                         },
@@ -675,7 +710,7 @@ impl<'a, Message: Clone + 'a> Widget<Message, Theme, Renderer> for Slider<'a, Me
                 quad(
                     halo,
                     halo_radius,
-                    alpha(c.primary, state.press.value * 0.12),
+                    alpha(c.primary, state.press.value * tokens::state::PRESSED),
                 );
             }
             quad(

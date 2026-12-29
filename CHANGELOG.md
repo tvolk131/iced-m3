@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Connected groups now change shape in place. Use `.expanded_ratio(0.15)`
+  to restore press expansion. Standard spacing follows button size, and
+  `.width(Length::Shrink)` fits a group to individual button widths.
+- Scrolled app bars change fill. Use `.scrolled_shadow(true)` for the previous
+  shadow. Lists count wrapped lines and top-align tall rows.
+- Enabled sliders mark exposed inactive endpoints. Focus and press layers
+  use 10% opacity, with the baseline 8% outlined icon focus exception.
+
 - Arrow keys now visit each slider stop in both directions, including a short
   last interval. Clicking to either side of overlapping range handles opens
   the range in that direction. Value labels keep their tips at large text sizes.

@@ -71,7 +71,7 @@ The centered ripple uses Standard easing over `motion.ripple_expand` (450 ms),
 remains visible while held, and fades using `motion.short` (150 ms). A quick
 release retains feedback until half the expansion interval has elapsed; message
 delivery is never delayed. Cancellation bypasses that minimum and disabling
-clears the effect. The 8% hover circle remains visible beneath the separate 12%
+clears the effect. The 8% hover circle remains visible beneath the separate 10%
 press ripple, following Material Web's independent hover and press layers. Release
 fades only the ripple while the pointer remains over the control. Completed or
 invisible ripples stop requesting frames. Switch thumb feedback uses its existing

@@ -2,15 +2,16 @@
 use crate::{Button, Element, MenuItem, Theme, TypeScale};
 use iced::{Border, Length, widget};
 mod group;
-/// Equal-width actions with retained press expansion and neighbor compression.
+/// Actions with coordinated press feedback and optional neighbor compression.
 /// Children keep their widget/focus state while their layout changes.
 /// See the [visual examples and variants](crate::guide::components::button_group).
 pub struct ButtonGroup<'a, Message> {
     buttons: Vec<Button<'a, Message>>,
     connected: bool,
-    expanded_ratio: f32,
+    expanded_ratio: Option<f32>,
+    width: Length,
 }
-/// Group actions with a 15% requested press expansion. The resting target is
+/// Standard groups request 15% press expansion. The resting target is
 /// bounded by neighboring padding; springs retain overshoot and release rebound
 /// while spare padding protects the original space available to child content.
 /// See the [component showcase](crate::guide::components::button_group) for variants and motion.
@@ -21,11 +22,21 @@ pub fn button_group<'a, Message>(
     ButtonGroup {
         buttons: buttons.into_iter().collect(),
         connected: false,
-        expanded_ratio: 0.15,
+        expanded_ratio: None,
+        width: Length::Fill,
     }
 }
 impl<Message> ButtonGroup<'_, Message> {
-    /// Use 2px gaps and connected corners instead of 12px gaps (default: false).
+    /// Use equal widths by default. Choose `Length::Shrink` to fit each button
+    /// to its content or explicit width. Narrow parents constrain the group.
+    pub fn width(mut self, width: impl Into<Length>) -> Self {
+        self.width = width.into();
+        self
+    }
+    /// Use 2px gaps and connected corners. Presses change shape in place
+    /// unless an explicit expansion ratio is supplied.
+    /// Standard groups use 18px gaps for XS, 12px for S, and 8px for M–XL.
+    /// Mixed groups use the largest requested gap throughout.
     pub fn connected(mut self, connected: bool) -> Self {
         self.connected = connected;
         self
@@ -36,7 +47,7 @@ impl<Message> ButtonGroup<'_, Message> {
     /// Spring overshoot may use their remaining padding, but never content space.
     pub fn expanded_ratio(mut self, ratio: f32) -> Self {
         if ratio.is_finite() {
-            self.expanded_ratio = ratio.clamp(0.0, 1.0);
+            self.expanded_ratio = Some(ratio.clamp(0.0, 1.0));
         }
         self
     }
@@ -44,12 +55,21 @@ impl<Message> ButtonGroup<'_, Message> {
 impl<'a, Message: Clone + 'a> From<ButtonGroup<'a, Message>> for Element<'a, Message> {
     fn from(group: ButtonGroup<'a, Message>) -> Self {
         let last = group.buttons.len().saturating_sub(1);
+        let spacing = if group.connected {
+            2.0
+        } else {
+            group
+                .buttons
+                .iter()
+                .map(Button::group_spacing)
+                .fold(0.0, f32::max)
+        };
         let buttons = group
             .buttons
             .into_iter()
             .enumerate()
             .map(|(i, button)| {
-                let button = button.grouped().width(Length::Fill);
+                let button = button.grouped();
                 if group.connected {
                     button
                         .corner_roles([
@@ -103,8 +123,11 @@ impl<'a, Message: Clone + 'a> From<ButtonGroup<'a, Message>> for Element<'a, Mes
             .collect();
         crate::focus::group(Element::new(group::Group {
             buttons,
-            spacing: if group.connected { 2.0 } else { 12.0 },
-            ratio: group.expanded_ratio,
+            width: group.width,
+            spacing,
+            ratio: group
+                .expanded_ratio
+                .unwrap_or(if group.connected { 0.0 } else { 0.15 }),
         }))
     }
 }

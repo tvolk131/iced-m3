@@ -17,6 +17,7 @@ pub struct AppBar<'a, Message> {
     leading: Option<Element<'a, Message>>,
     actions: Vec<Element<'a, Message>>,
     scrolled: bool,
+    scrolled_shadow: bool,
     variant: AppBarVariant,
     collapse: f32,
 }
@@ -28,6 +29,7 @@ pub fn app_bar<'a, Message>(title: impl Into<String>) -> AppBar<'a, Message> {
         leading: None,
         actions: Vec::new(),
         scrolled: false,
+        scrolled_shadow: false,
         variant: AppBarVariant::Small,
         collapse: 0.0,
     }
@@ -59,7 +61,12 @@ impl<'a, Message> AppBar<'a, Message> {
         self.actions.push(content.into());
         self
     }
-    /// Set from your content's scroll offset to use the elevated surface treatment.
+    /// Add a level-2 shadow when scrolled. By default only the fill changes.
+    pub fn scrolled_shadow(mut self, enabled: bool) -> Self {
+        self.scrolled_shadow = enabled;
+        self
+    }
+    /// Set from your content's scroll offset to use the surface container fill.
     pub fn scrolled(mut self, scrolled: bool) -> Self {
         self.scrolled = scrolled;
         self
@@ -143,7 +150,11 @@ impl<'a, Message: 'a> From<AppBar<'a, Message>> for Element<'a, Message> {
 
                     ..Default::default()
                 }),
-            if bar.scrolled { 2.0 } else { 0.0 },
+            if bar.scrolled && bar.scrolled_shadow {
+                2.0
+            } else {
+                0.0
+            },
             0.0,
         )
     }

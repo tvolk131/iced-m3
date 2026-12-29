@@ -35,7 +35,7 @@ fn bounds(ui: &mut Harness<'_, u8>) -> Vec<Rectangle> {
     targets.0
 }
 
-fn motion_group(connected: bool) -> Element<'static, u8> {
+fn motion_group(connected: bool) -> crate::ButtonGroup<'static, u8> {
     button_group(
         ["Create", "Review", "Share"]
             .into_iter()
@@ -48,7 +48,6 @@ fn motion_group(connected: bool) -> Element<'static, u8> {
             }),
     )
     .connected(connected)
-    .into()
 }
 
 fn assert_group_geometry(rects: &[Rectangle], width: f32, connected: bool) {
@@ -76,7 +75,7 @@ fn group_motion_keeps_the_spring_shape_at_compact_and_desktop_widths() {
         for connected in [false, true] {
             for pressed in 0..3 {
                 let mut ui = Harness::with_backend(
-                    motion_group(connected),
+                    motion_group(connected).expanded_ratio(0.15),
                     Size::new(width, 80.),
                     Theme::light().expressive(),
                     &backend,
@@ -121,7 +120,7 @@ fn group_motion_release_moves_immediately_and_keeps_the_rebound() {
     for connected in [false, true] {
         for pressed in 0..3 {
             let mut ui = Harness::configured(
-                motion_group(connected),
+                motion_group(connected).expanded_ratio(0.15),
                 Size::new(1100., 80.),
                 Theme::light().expressive(),
             );
@@ -158,7 +157,7 @@ fn group_motion_release_moves_immediately_and_keeps_the_rebound() {
 fn group_motion_quick_release_and_neighbor_repress_are_continuous() {
     for connected in [false, true] {
         let mut ui = Harness::configured(
-            motion_group(connected),
+            motion_group(connected).expanded_ratio(0.15),
             Size::new(1100., 80.),
             Theme::light().expressive(),
         );
@@ -992,4 +991,104 @@ fn expressive_release_review() {
             strip(&frames).write(&root.join("dialog-exit.png"));
         }
     }
+}
+
+#[test]
+fn connected_press_reversal_and_selection_keep_every_button_in_place() {
+    let group = |selected| {
+        button_group((0..3).map(|i| {
+            button(["One", "Two", "Three"][i as usize])
+                .selected(i == selected)
+                .on_press(i)
+        }))
+        .connected(true)
+    };
+    for width in [300., 1100.] {
+        let mut ui =
+            Harness::configured(group(0), Size::new(width, 80.), Theme::light().expressive());
+        let rest = ui.frame();
+        let original = bounds(&mut ui);
+        for (ms, pressed) in [(0, 1), (40, 2), (80, 0)] {
+            ui.move_to(original[pressed].center());
+            ui.down();
+            ui.at(ms + 40);
+            assert_eq!(bounds(&mut ui), original);
+            assert!(ui.frame() != rest);
+            ui.up();
+            ui.rebuild(group(pressed as u8));
+            assert_eq!(bounds(&mut ui), original);
+        }
+        for ms in [140, 270, 1000] {
+            ui.at(ms);
+            assert_eq!(bounds(&mut ui), original);
+        }
+        assert_eq!(ui.messages, [1, 2, 0]);
+    }
+}
+
+#[test]
+fn button_group_spacing_tracks_size_and_expansion_overrides_survive_builder_order() {
+    use crate::ButtonSize::*;
+    for (size, gap) in [
+        (ExtraSmall, 18.),
+        (Small, 12.),
+        (Medium, 8.),
+        (Large, 8.),
+        (ExtraLarge, 8.),
+    ] {
+        for connected in [false, true] {
+            let mut ui = Harness::configured(
+                button_group([
+                    button("X").size(size).on_press(0),
+                    button("Y").size(size).on_press(1),
+                ])
+                .connected(connected),
+                Size::new(600., 150.),
+                Theme::light(),
+            );
+            let b = bounds(&mut ui);
+            assert_eq!(b[1].x - b[0].width, if connected { 2. } else { gap });
+        }
+    }
+    for group in [
+        motion_group(false).expanded_ratio(0.1).connected(true),
+        motion_group(true).expanded_ratio(0.1),
+    ] {
+        let mut ui = Harness::configured(group, Size::new(454., 80.), Theme::light().expressive());
+        ui.frame();
+        ui.move_to((70., 20.));
+        ui.down();
+        ui.at(1000);
+        assert!((bounds(&mut ui)[0].width - 165.).abs() < 0.01);
+    }
+}
+
+#[test]
+fn shrink_groups_fit_individual_widths_and_keep_the_total_during_motion() {
+    let group = button_group([
+        button("OK").on_press(0),
+        button("Apply to selection").on_press(1),
+        button("Help").width(96).on_press(2),
+    ])
+    .width(Length::Shrink);
+    let mut ui = Harness::configured(group, Size::new(750., 80.), Theme::light().expressive());
+    ui.frame();
+    let original = bounds(&mut ui);
+    assert!(original[0].width < original[1].width);
+    assert_eq!(original[2].width, 96.);
+    let width = original[2].x + original[2].width;
+    assert!(width < 750.);
+    ui.move_to(original[1].center());
+    ui.down();
+    ui.at(140);
+    let held = bounds(&mut ui);
+    assert!(held[1].width > original[1].width);
+    assert_group_geometry(&held, width, false);
+    ui.up();
+    ui.at(1000);
+    assert_eq!(bounds(&mut ui), original);
+    ui.resize(Size::new(190., 150.));
+    assert_group_geometry(&bounds(&mut ui), 190., false);
+    ui.resize(Size::new(750., 80.));
+    assert_eq!(bounds(&mut ui), original);
 }

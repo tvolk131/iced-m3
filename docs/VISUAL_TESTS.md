@@ -1,7 +1,7 @@
 # Visual regression tests
 
 Every current component family has reference-image coverage. The suite stores
-3,053 PNGs across component states, timed animation frames and gallery
+3,055 PNGs across component states, timed animation frames and gallery
 compositions. These complement the ordinary interaction tests. A passing
 comparison means the rendered pixels match the reviewed reference; it does not
 establish complete Material 3 compliance. This guide owns the current reference
@@ -216,7 +216,7 @@ the family table. The linked guides retain their design sources and adaptations.
 | `adaptive-*`, `picker-*`, `completion-*` | Breakpoint layouts, held keyboard focus, picker modes, carousel masks and FAB-menu exit; [catalog completion](COMPLETION.md) |
 | `desktop-*` | Three-level/edge-flipped menus, full-screen fixed headers and scrolled bodies at 320/840px, calendars above/below their triggers, modal rail entry/exit; [desktop behavior](DESKTOP.md) |
 | `polish-*` | Basic/full-screen dialog translation, menu type-ahead, button feedback, tooltip delay and both snackbar visibility directions; [motion](MOTION_POLISH.md) |
-| `fidelity-*` | Normal/error filled/outlined field hover/focus/disable, selection-control keyboard focus with optional switch icons, cards and chips; [source audit](FIDELITY.md) |
+| `fidelity-*` | Scrolled app bars, wrapped and three-slot rows, inactive slider stops, normal/error filled/outlined field hover/focus/disable, selection-control keyboard focus with optional switch icons, cards and chips; [source audit](FIDELITY.md) |
 | `desktop-completion-*`, `gallery-desktop-completion` | Shaped title ellipsis, three-level dialog stacks, manual-date validity and discard confirmation; [desktop completion](DESKTOP_COMPLETION.md) |
 | `variants-*` | Narrow/error/disabled adorned fields, held/released trailing actions, empty/error dropdowns, 12/24-hour drafts, card drag states, lowered FABs, independent buffer and color transitions; [variants](DESKTOP_VARIANTS.md) |
 | `finish-*`, `gallery-finish` | Elevation levels, picker footers/errors, slider hover/hold, progress extrema and 400/1100px compositions; [desktop fidelity](DESKTOP_FIDELITY.md) |

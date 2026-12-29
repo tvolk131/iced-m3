@@ -39,7 +39,7 @@ color through `.background(...)` for their floating-label notch.
 FAB colors are Primary, Secondary, Tertiary and Surface. Container/on-container
 pairs and the added surface-container-low role follow the existing approximate
 sRGB theme generation. This does not add HCT. New role pairs are included in the
-contrast checks. FABs reuse the shared button's 8% hover and 12% held state layer,
+contrast checks. FABs reuse the shared button's 8% hover and 10% held state layer,
 150ms release, and matching press/release action semantics. Elevation moves from
 3 at rest/press to 4 on hover; the shadow stays within the ancestor viewport.
 Omitting the callback disables the FAB as a library convenience; normally an app

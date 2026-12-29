@@ -1,0 +1,67 @@
+# Material 3 modernization
+
+This is the implementation checklist for the December 2026 review. A checked
+item describes the code in this revision. Each step goes through its own pull
+request and CI before the next step starts.
+
+## Foundations
+
+- [x] **1. Fidelity fixes.** Stabilize connected button groups, add natural
+  widths and size-dependent spacing, use fill for scrolled app bars, align tall
+  list items from measured content, share state opacities and mark inactive
+  slider endpoints. See [the fidelity notes](FIDELITY.md).
+- [ ] **2. Interaction targets and keyboard access.** Separate visual bounds
+  from reserved hit areas, preserve compact layouts, check adjacent and nested
+  actions, and make the bottom-sheet handle a 48-unit focusable control with
+  click and keyboard snap cycling. Include a detached desktop sheet option.
+- [ ] **3. Sliders.** Share single and range geometry, handle feedback, track
+  gaps, stops, sizes, value labels, vertical orientation and centered values.
+  Demonstrate explicit baseline and Expressive layout choices.
+
+Checkpoint after step 3 — review builder precedence, focus, pointer geometry,
+motion interruption, scaled text and the public recipe API.
+
+## Component families
+
+- [ ] **4. Fields and chips.** Add Expressive fields and selects, updated
+  filter, input and people chips, and examples of small button alternatives.
+  Check editing, selection, read-only values, counters and suggestions.
+- [ ] **5. Actions.** Coordinate FAB and extended FAB sizes and colors, FAB
+  menus, split button states and sizing, and toolbar variants and overflow.
+- [ ] **6. Navigation and collections.** Add adaptive bars and rails, flexible
+  app bars and search, segmented lists and vertical menu variants. Preserve
+  keyboard and multi-selection behavior.
+
+Checkpoint after step 6 — compare the gallery across widths, color schemes and
+motion settings. Exercise keyboard navigation and check packaged media size.
+
+## New controls and release readiness
+
+- [ ] **7. Scroll fields and time picker.** Support wheel and keyboard input,
+  snapping, direct entry, bounded and looping values, and a scroll time picker.
+  Retain the dial and numeric modes.
+- [ ] **8. Performance.** Defer closed select work, measure retained nodes and
+  construction, and benchmark rendering changes on software and GPU paths.
+  Check focus, type-ahead, scrolling, dismissals and interrupted animations.
+- [ ] **9. Public API and documentation.** Audit consistency and compatibility,
+  refresh examples and release boundaries, and publish a dated coverage matrix
+  with sources, intentional deviations and remaining gaps in the repository.
+
+Checkpoint after step 9 — repeat the conformance review, test the downstream
+consumer and verify the full workspace, visual references and staged docs.
+Releases follow [the separate release process](RELEASING.md).
+
+## Compatibility and evidence
+
+Preserve existing constructors and compact layouts. Make new geometry explicit
+where adopting it would reflow existing applications. Keep direct builder
+overrides authoritative. `Theme::expressive()` continues to choose motion and
+eligible action shape feedback. Update gallery examples and behavior tests with
+each family, including [visual references](VISUAL_TESTS.md) for rendered changes.
+Record deliberate desktop adaptations and any deferred work.
+
+Compare against [Google's component guidance](https://m3.material.io/components)
+(December 17, 2026 content revision) and the
+[AndroidX Material 3 tokens](https://github.com/androidx/androidx/tree/bbf94b294788974f0712fe76f3ba0860da8a07cd/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens).
+The pinned references catch rendering regressions. Source comparisons and
+interaction tests establish the behavior those images are intended to show.

@@ -12,7 +12,7 @@ on [the desktop variants](DESKTOP.md), with Expressive styling still opt-in.
 Buttons, icon buttons and the action components that use them now paint a bounded
 press ripple from the pointer position. Keyboard activation starts at the center.
 The origin moves toward the center while the ripple grows. A separate 8% hover
-layer remains beneath the 12% press layer. Rounded/asymmetric corners and ancestor
+layer remains beneath the 10% press layer. Rounded/asymmetric corners and ancestor
 scroll clipping are preserved. The soft edge is an approximation of Material Web's
 gradient, not an exact shader port.
 

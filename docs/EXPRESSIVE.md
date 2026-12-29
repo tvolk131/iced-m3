@@ -80,17 +80,25 @@ at `ButtonSize::icon_button_icon_size()`; neither the recipe nor its width setti
 rescales arbitrary widgets. The component centers the widget's layout bounds,
 which need not center a text glyph's visible ink. Prefer `icon(...)` with SVGs.
 
-Button groups retain child state and focus while the pressed button grows and
-its immediate neighbors compress. Requested expansion defaults to 15% of resting
-width. The target is limited by neighboring padding before applying the spring,
-so motion keeps its overshoot and release rebound. Overshoot can consume spare
-padding on the opposite side; simultaneous neighbor animations share the total
-padding budget without reducing the label's original available space.
-`.expanded_ratio(0.0)` disables width deformation. Connected groups use
-2px gaps, 8px resting inner corners, 4px pressed inner corners and rounded selected
-items; ordinary groups use 12px gaps. Release, cancellation and interruption
-retarget the same springs. Groups currently allocate equal resting widths and do
-not implement custom weights or automatic overflow menus.
+[Standard button groups](https://m3.material.io/components/button-groups/specs)
+use 18px gaps for XS, 12px for Small (the default) and 8px for Medium through XL.
+For mixed sizes the largest gap applies throughout. Groups fill their parent
+with equal resting widths by default. Use `.width(Length::Shrink)` to fit the
+group to its buttons, including any explicit button widths. A narrow parent
+constrains those widths proportionally.
+
+A standard group's pressed button requests 15% growth. Its immediate neighbors
+compress while keeping their original content space. Padding limits the target
+before applying the spring. Simultaneous presses share the available padding.
+Release, cancellation and interruption retarget the same springs. Use
+`.expanded_ratio(0.0)` to keep all widths fixed.
+
+Connected groups use 2px gaps, 8px resting inner corners, 4px pressed inner
+corners and rounded selected items. Presses and selection keep every button in
+place. Explicit expansion takes precedence in either builder order. For example,
+`.connected(true).expanded_ratio(0.15)` restores the earlier width animation.
+Both modes retain child state and focus. Custom weights and automatic overflow
+menus remain unsupported.
 
 ## Motion behavior and coverage
 
@@ -135,7 +143,7 @@ you scroll. Each demo owns its state, including separate selections for the spac
 and connected button groups.
 
 - **Button groups:** hold a button, release early, then press its neighbor. Compare
-  expansion, neighbor compression, shape changes and release rebound.
+  standard expansion and rebound with shape changes in the connected row.
 - **Tabs:** jump between the first and last tabs and reverse before the moving
   indicator settles.
 - **Navigation rail:** expand and collapse while it is moving. The neighboring

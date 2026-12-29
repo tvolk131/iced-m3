@@ -105,6 +105,11 @@ impl App {
                 })
         }))
         .connected(connected)
+        .width(if connected {
+            Length::Fill
+        } else {
+            Length::Shrink
+        })
         .into()
     }
     fn view(&self) -> Element<'_, Message> {
@@ -185,7 +190,7 @@ impl App {
         let content = widget::column![
             typography("Button groups", TypeScale::TitleLarge),
             typography(
-                "Each row has its own selection. Hold a button to expand it and compress its neighbors.",
+                "Hold a spaced button to move its neighbors. Connected buttons change shape in place.",
                 TypeScale::BodyMedium
             ),
             widget::column![

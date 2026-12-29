@@ -354,7 +354,7 @@ fn button_ripple_starts_at_pointer_preserves_hover_and_stays_inside_rounding() {
             .iter()
             .zip(initial.crop(96, 88, 16, 16).pixels)
             .all(|(before, after)| before.abs_diff(after) <= 32),
-        "The 12% ripple must remain translucent"
+        "The 10% ripple must remain translucent"
     );
     assert!(hover.crop(400, 88, 16, 16) == initial.crop(400, 88, 16, 16));
     assert!(hover.crop(48, 48, 8, 8) == initial.crop(48, 48, 8, 8));

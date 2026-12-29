@@ -772,7 +772,7 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Menu<'_, Message> {
                     bounds: layout.bounds(),
                     ..Default::default()
                 },
-                crate::theme::alpha(theme.colors.on_surface, 0.08),
+                crate::theme::alpha(theme.colors.on_surface, tokens::state::HOVER),
             );
         }
         let mut disabled_theme = theme.clone();

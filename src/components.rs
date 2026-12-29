@@ -270,7 +270,7 @@ impl widget::checkbox::Catalog for Theme {
                 background: if checked {
                     outline
                 } else if hovered {
-                    alpha(c.primary, 0.08)
+                    alpha(c.primary, tokens::state::HOVER)
                 } else {
                     Color::TRANSPARENT
                 }

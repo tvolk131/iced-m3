@@ -841,7 +841,7 @@ impl<'a, Message: Clone + 'a> Widget<Message, Theme, Renderer> for TextField<'a,
                         },
                         ..Default::default()
                     },
-                    alpha(c.on_surface, 0.08 * state.hover.value),
+                    alpha(c.on_surface, tokens::state::HOVER * state.hover.value),
                 );
             }
             if filled {
