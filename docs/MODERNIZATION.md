@@ -52,9 +52,10 @@ the existing component pages and the 9.8 MB compressed package budget.
   snapping, direct entry and bounded or looping values. Add an inline scroll
   picker and [Expressive dial and numeric layouts](EXPRESSIVE.md#scroll-fields-and-time-pickers).
   Preserve the baseline dial and numeric defaults.
-- [ ] **8. Performance.** Defer closed select work, measure retained nodes and
-  construction, and benchmark rendering changes on software and GPU paths.
-  Check focus, type-ahead, scrolling, dismissals and interrupted animations.
+- [x] **8. Performance.** Build popup rows on demand. [Measure retained nodes,
+  construction, first opening and painting](PERFORMANCE.md#select-popups)
+  on software and GPU paths. Check focus, type-ahead, scrolling, dismissals
+  and interrupted animations.
 - [ ] **9. Public API and documentation.** Audit consistency and compatibility,
   refresh examples and release boundaries, and publish a dated coverage matrix
   with sources, intentional deviations and remaining gaps in the repository.

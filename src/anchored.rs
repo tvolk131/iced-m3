@@ -224,6 +224,8 @@ pub(crate) struct Anchored<'a, 'b, Message> {
     pub reveal: Option<f32>,
     pub surface: Option<(crate::ShapeScale, u8)>,
     pub plain_surface: bool,
+    /// All rows are plain text actions with no nested overlays.
+    pub leaf_rows: bool,
     pub paper: Paper<'a>,
     pub linear_focus: bool,
 }
@@ -409,7 +411,9 @@ impl<Message: Clone> Overlay<Message, Theme, Renderer> for Anchored<'_, '_, Mess
             shell.capture_event();
             return;
         }
-        crate::menu::link(self.content, self.tree, panel, renderer, state);
+        if !self.leaf_rows {
+            crate::menu::link(self.content, self.tree, panel, renderer, state);
+        }
         if let Event::Mouse(mouse::Event::CursorMoved { position }) = event {
             let mut pointer = state.pointer.lock().unwrap();
             if state.child.load(Ordering::Relaxed) == 0 {
@@ -607,7 +611,7 @@ impl<Message: Clone> Overlay<Message, Theme, Renderer> for Anchored<'_, '_, Mess
         layout: Layout<'c>,
         renderer: &Renderer,
     ) -> Option<iced::advanced::overlay::Element<'c, Message, Theme, Renderer>> {
-        if self.menu.as_ref().is_some_and(|state| !state.open) {
+        if self.leaf_rows || self.menu.as_ref().is_some_and(|state| !state.open) {
             return None;
         }
         if let Some(state) = &mut self.menu {
@@ -658,7 +662,7 @@ impl<Message: Clone> Overlay<Message, Theme, Renderer> for Anchored<'_, '_, Mess
                 ..bounds
             }
         };
-        if self.menu.is_some() {
+        if let Some(state) = &self.menu {
             let reveal = Rectangle {
                 y: if above {
                     bounds.y + bounds.height - height
@@ -670,9 +674,15 @@ impl<Message: Clone> Overlay<Message, Theme, Renderer> for Anchored<'_, '_, Mess
             };
             let (radius, elevation) = self.surface.unwrap_or((crate::ShapeScale::ExtraSmall, 2));
             let radius = theme.shapes.radius(radius);
-            let fallback = crate::elevation::Cache::default();
-            let cache = self.menu.as_ref().map_or(&fallback, |state| &state.shadow);
-            let paper = self.menu.as_ref().map_or(1.0, |s| s.presence.paper.value);
+            let cache = &state.shadow;
+            let paper = state.presence.paper.value;
+            // A row's stagger can outlast the panel fade. Cap the entire
+            // menu, including its scrollbar, against the actual paper clock.
+            let (paper, ink) = if self.plain_surface {
+                crate::presence::surface_opacities(paper)
+            } else {
+                (paper, f32::from(state.presence.content.value > 0.))
+            };
             let mut surface_theme = theme.clone();
             surface_theme.colors.shadow.a *= paper;
             renderer.with_layer(layout.bounds(), |renderer| {
@@ -688,38 +698,48 @@ impl<Message: Clone> Overlay<Message, Theme, Renderer> for Anchored<'_, '_, Mess
                         groups,
                     ),
                 };
-                let mut paint = |bounds, full_height, shadow: &crate::elevation::Cache| {
-                    crate::elevation::draw_resizing(
-                        renderer,
-                        &surface_theme,
-                        bounds,
-                        full_height,
-                        radius,
-                        elevation as f32,
-                        layout.bounds(),
-                        shadow,
-                    );
-                    renderer.fill_quad(
-                        renderer::Quad {
-                            bounds,
-                            border: iced::Border {
-                                radius: radius.into(),
+                let paint = |renderer: &mut Renderer, alpha: f32, shadows: bool| {
+                    let mut paint_one = |bounds, full_height, shadow: &crate::elevation::Cache| {
+                        if shadows {
+                            crate::elevation::draw_resizing(
+                                renderer,
+                                &surface_theme,
+                                bounds,
+                                full_height,
+                                radius,
+                                elevation as f32,
+                                layout.bounds(),
+                                shadow,
+                            );
+                        }
+                        renderer.fill_quad(
+                            renderer::Quad {
+                                bounds,
+                                border: iced::Border {
+                                    radius: radius.into(),
+                                    ..Default::default()
+                                },
                                 ..Default::default()
                             },
-                            ..Default::default()
-                        },
-                        crate::theme::alpha(color, paper),
-                    );
+                            crate::theme::alpha(color, alpha),
+                        );
+                    };
+                    if groups.is_empty() {
+                        paint_one(reveal, bounds.height, cache);
+                    } else {
+                        crate::menu::group_surfaces(
+                            layout.child(0),
+                            groups,
+                            cache,
+                            |area, shadow| {
+                                if let Some(visible) = area.intersection(&reveal) {
+                                    paint_one(visible, area.height, shadow);
+                                }
+                            },
+                        );
+                    }
                 };
-                if groups.is_empty() {
-                    paint(reveal, bounds.height, cache);
-                } else {
-                    crate::menu::group_surfaces(layout.child(0), groups, cache, |area, shadow| {
-                        if let Some(visible) = area.intersection(&reveal) {
-                            paint(visible, area.height, shadow);
-                        }
-                    });
-                }
+                paint(renderer, paper, true);
                 let inset = if self.plain_surface {
                     0.0
                 } else {
@@ -731,13 +751,7 @@ impl<Message: Clone> Overlay<Message, Theme, Renderer> for Anchored<'_, '_, Mess
                     y: reveal.y + self.paper.inset(),
                     height: (reveal.height - 2. * self.paper.inset()).max(0.0),
                 };
-                if content_clip.height > 0.0
-                    && (self.plain_surface
-                        || self
-                            .menu
-                            .as_ref()
-                            .is_some_and(|s| s.presence.content.value > 0.))
-                {
+                if content_clip.height > 0.0 && ink > 0. {
                     let mut content_theme = theme.clone();
                     content_theme.shadows = theme.shadows && progress >= 1.;
                     renderer.with_layer(content_clip, |renderer| {
@@ -750,6 +764,10 @@ impl<Message: Clone> Overlay<Message, Theme, Renderer> for Anchored<'_, '_, Mess
                             cursor,
                             &content_clip,
                         );
+                        if ink < 1. {
+                            // Match the rounded groups without bridging their gaps.
+                            renderer.with_layer(content_clip, |r| paint(r, 1. - ink, false));
+                        }
                     });
                 }
             });

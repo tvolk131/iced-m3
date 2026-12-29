@@ -251,6 +251,7 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Tooltip<'_, Message> {
                 reveal: Some(state.presence.progress.value),
                 surface: None,
                 plain_surface: false,
+                leaf_rows: false,
                 paper: crate::anchored::Paper::Default,
                 linear_focus: false,
             })))

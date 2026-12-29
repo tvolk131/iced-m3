@@ -2,6 +2,17 @@
 use crate::{motion::Transition, tokens::Motion};
 use iced::{Event, advanced::Shell, time::Duration, window};
 use std::cell::Cell;
+
+/// Reveal the paper first and remove the ink first, even on reversal.
+/// A surface-colored cover can only fade child ink on opaque paper.
+pub(crate) fn surface_opacities(progress: f32) -> (f32, f32) {
+    let paper_end = 1.0 / 3.0;
+    (
+        (progress / paper_end).clamp(0.0, 1.0),
+        ((progress - paper_end) / (1.0 - paper_end)).clamp(0.0, 1.0),
+    )
+}
+
 pub(crate) struct Presence {
     pub progress: Transition,
     pub motion: Cell<Motion>,
@@ -131,15 +142,9 @@ impl Presence {
             // The final third of the fade range belongs to the rounded paper.
             // Content is absent whenever paper is translucent, on entrance,
             // exit and reversal. Neither phase adds another settling delay.
-            let paper_end = 1.0 / 3.0;
-            let progress = self.progress.value;
-            self.content.set(
-                ((progress - paper_end) / (1.0 - paper_end)).clamp(0.0, 1.0),
-                now,
-                Duration::ZERO,
-            );
-            self.paper
-                .set((progress / paper_end).clamp(0.0, 1.0), now, Duration::ZERO);
+            let (paper, content) = surface_opacities(self.progress.value);
+            self.content.set(content, now, Duration::ZERO);
+            self.paper.set(paper, now, Duration::ZERO);
         }
         self.height.value = self.height.value.max(0.0);
         self.content.value = self.content.value.clamp(0.0, 1.0);

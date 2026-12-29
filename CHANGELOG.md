@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Build menu rows when the popup opens. Selects release their rows and
+  type-ahead labels after the exit animation. Preserve scrolling and focus
+  across open-view rebuilds and keep text behind a fading menu from showing
+  through its labels. See the [rendering measurements](docs/PERFORMANCE.md).
 - Add `scroll_field` for finite and looping choices with wheel, drag, touch,
   keyboard and direct text entry. Add `scroll_time_picker` and opt-in
   Expressive dial and numeric layouts. Existing time picker callbacks work
