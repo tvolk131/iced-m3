@@ -4,8 +4,10 @@ Material 3 components for desktop applications built with **upstream iced 0.14**
 Compose typed controls with ordinary iced layouts, semantic light/dark themes,
 bundled Roboto, keyboard navigation, and animated interaction feedback.
 
-**Status:** desktop beta; Rust **1.88+**. The API is still evolving; see the
-[compatibility policy](https://github.com/tvolk131/iced-m3/blob/master/CHANGELOG.md#compatibility).
+**Desktop beta · Rust 1.88+**. The quick start works with the
+[published beta.6 API](https://docs.rs/iced-m3/0.1.0-beta.6/iced_m3/).
+The rest of this page describes the source checkout, which includes
+[unreleased changes](https://github.com/tvolk131/iced-m3/blob/master/CHANGELOG.md#upgrading-from-beta6).
 
 ![Northstar Studio sample application with tabs, cards, and wavy progress](https://raw.githubusercontent.com/tvolk131/iced-m3/master/docs/desktop-beta.png)
 
@@ -13,7 +15,7 @@ bundled Roboto, keyboard navigation, and animated interaction feedback.
 
 ## Quick start
 
-Install from crates.io:
+Pin the published version in your application's manifest.
 
 ```toml
 [dependencies]
@@ -60,21 +62,22 @@ fn main() -> iced::Result {
 ```
 
 This complete example is also in [examples/minimal.rs](https://github.com/tvolk131/iced-m3/blob/master/examples/minimal.rs).
-Your app owns values and messages; widgets handle their own animation scheduling.
-Omitting a control's callback disables it.
+Your app owns values and messages. Widgets handle their own animation scheduling.
+The Save button retains its callback while disabled.
 
-## Components
+## Components in the source checkout
 
 | Area | Includes |
 | --- | --- |
-| Actions | Buttons, icon buttons, FABs, chips, segmented buttons |
-| Input | Text fields, multiline editors, checkboxes, switches, radios, selects, sliders, date/time pickers |
+| Actions | Buttons, groups, split buttons, toolbars, icon buttons, FABs and FAB menus, chips, segmented buttons |
+| Input | Text fields, multiline editors, checkboxes, switches, radios, selects, sliders, scroll fields, date/time pickers |
 | Navigation | App bars, tabs, navigation bars/rails, search, menus |
 | Content and feedback | Cards, lists, carousels, dialogs, sheets, snackbars, tooltips, badges, progress and loading indicators |
 | Foundations | Typography, surfaces, dividers, accent colors, elevation, reduced motion |
 
-See the [component catalog](https://github.com/tvolk131/iced-m3/blob/master/docs/COMPONENTS.md) for variants and the
-[cookbook](https://github.com/tvolk131/iced-m3/blob/master/docs/COOKBOOK.md) for composed examples.
+The [Material 3 and Expressive comparison](https://github.com/tvolk131/iced-m3/blob/master/docs/COMPONENTS.md)
+lists supported variants and remaining gaps. The [cookbook](https://github.com/tvolk131/iced-m3/blob/master/docs/COOKBOOK.md)
+shows how to combine controls.
 
 ## Integrating with iced
 
@@ -82,11 +85,14 @@ Use `iced_m3::Element` and return a `Theme` from your application's theme
 callback. Set `fonts::REGULAR` as the default font to match native iced text.
 Wrap the view in `focus::scope` for keyboard traversal and activation.
 
-Use `theme.widgets()` to apply custom `theme.typography` recipes to built-in
-labels and editors. Recreate this owned factory when the theme changes; ordinary
-free constructors retain their baseline typography. Rounded shape roles resolve
-from `theme.shapes` at drawing time. See the [theming guide](https://github.com/tvolk131/iced-m3/blob/master/docs/THEMING.md)
-for examples and override precedence.
+**Available in beta.6** — `Theme::expressive()` selects spring motion and
+shape feedback on eligible actions. Reduced motion takes precedence.
+
+**New since beta.6** — use `theme.widgets().recipe(Recipe::Expressive)` for
+updated component layouts. The factory captures `theme.typography` before
+layout. Recreate it when the theme changes. Rounded corners resolve from
+`theme.shapes` at draw time. See the [theming guide](https://github.com/tvolk131/iced-m3/blob/master/docs/THEMING.md)
+for per-control overrides and independent target sizing.
 
 The default `wgpu` feature enables GPU rendering with a software fallback.
 See [getting started](https://github.com/tvolk131/iced-m3/blob/master/docs/GETTING_STARTED.md) for software-only configuration

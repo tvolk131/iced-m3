@@ -6,8 +6,10 @@ messages; the widgets retain focus, editing and animation state between views.
 
 ## Install and run
 
-Install from crates.io. Pin the beta exactly
-so API changes arrive only when you deliberately upgrade:
+The quick start below works on the [published beta.6](https://docs.rs/iced-m3/0.1.0-beta.6/iced_m3/)
+and in this checkout. Pin the beta exactly to control upgrades. For
+`Theme::widgets()`, `Recipe`, `TargetSize`, multiline fields or scroll pickers,
+use the [source installation](#source-installation) below.
 
 ```toml
 [dependencies]
@@ -54,9 +56,9 @@ fn main() -> iced::Result {
 ```
 
 The complete application is also in `examples/minimal.rs` in the source checkout.
-Omitting a button/input/toggle callback makes that control disabled. Values and
-business actions belong to your application's state and messages. No animation
-messages or subscriptions are needed.
+The Save button stays disabled until the name contains a non-space character.
+The application owns the name and saved state. The controls schedule their
+own animations.
 
 ## Rendering and development builds
 
@@ -94,9 +96,58 @@ iced-m3 = { path = "../iced-m3" }
 ```
 
 For a software-only build, add `default-features = false` to that path dependency.
-The package is named `iced-m3`; Rust imports use `iced_m3`. There is no dependency
-on the older, unrelated `iced_material` crate. Beta API changes and supported
-versions are recorded in the [release notes and compatibility policy](https://github.com/tvolk131/iced-m3/blob/master/CHANGELOG.md).
+The package is named `iced-m3` and Rust imports use `iced_m3`. A development
+checkout can have the same manifest version as the last release. Use the
+guides from the revision you build. See the
+[beta.6 migration notes](https://github.com/tvolk131/iced-m3/blob/master/CHANGELOG.md#upgrading-from-beta6).
+
+### Trying Expressive layouts from source
+
+Build controls inside the view using the same theme you return to iced.
+The following example gives the slider Expressive geometry while keeping
+the button's compact appearance inside a 48px target. Put `Settings` in
+your model and apply the messages in your update function.
+
+```rust
+use iced::widget;
+use iced_m3::{Element, Recipe, TargetSize, Theme, focus};
+
+#[derive(Default)]
+struct Settings { volume: f32 }
+
+#[derive(Clone)]
+enum Message { Volume(f32), Mute }
+
+impl Settings {
+    fn view(&self, theme: &Theme) -> Element<'_, Message> {
+        let controls = theme.widgets()
+            .recipe(Recipe::Expressive)
+            .target_size(TargetSize::Touch);
+        focus::scope(widget::column![
+            controls.slider(0.0..=1.0, self.volume)
+                .labeled(true).on_change(Message::Volume),
+            controls.button("Mute").on_press(Message::Mute),
+        ].spacing(12))
+    }
+
+    fn update(&mut self, message: Message) {
+        self.volume = match message {
+            Message::Volume(value) => value,
+            Message::Mute => 0.0,
+        };
+    }
+}
+
+let mut settings = Settings::default();
+settings.update(Message::Volume(0.6));
+settings.update(Message::Mute);
+assert_eq!(settings.volume, 0.0);
+let _view = settings.view(&Theme::light());
+```
+
+Change the drawing theme to `Theme::light().expressive()` for spring motion.
+Choose `.recipe(Recipe::Baseline)` on the slider to keep the original track
+and round thumb while using the factory's typography.
 
 ## Keyboard focus and retained overlays
 
@@ -111,10 +162,12 @@ The cookbook includes complete overlay recipes.
 
 ## Disabled controls and keyboard interaction
 
-Omitting a control's action/input callback disables it. `.disabled(true)` adds an
+Omitting a button's action disables it. `.disabled(true)` adds an
 independent override and retains that callback, regardless of builder order.
 `.disabled(false)` clears the override; it does not supply a missing callback.
 For example, `button("Save").disabled(true).on_press(Message::Save)` stays disabled.
+In the source checkout, use `.read_only(true)` on a field when people
+should still be able to select and copy its value without editing it.
 
 Wrap the application root with `focus::scope(...)` for Tab traversal. Toolbars
 form one Tab stop and use unhandled arrows/Home/End to move between controls.

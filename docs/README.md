@@ -1,13 +1,19 @@
 # Documentation
 
+Start with [getting started](GETTING_STARTED.md) to choose between the
+[published beta.6 API](https://docs.rs/iced-m3/0.1.0-beta.6/iced_m3/)
+and this checkout. See [upgrading from beta.6](../CHANGELOG.md#upgrading-from-beta6)
+for the new enum variant and behavior changes.
+
 ## Using the library
 
 | Guide | What you will find |
 | --- | --- |
 | [Getting started](GETTING_STARTED.md) | Dependencies, a complete application, rendering and keyboard setup |
-| [Component catalog](COMPONENTS.md) | Available builders, variants and interaction behavior |
+| [Material 3 and Expressive comparison](COMPONENTS.md) | December 29, 2026 review of supported families, sources and remaining gaps |
 | [Cookbook](COOKBOOK.md) | Composed controls, navigation, dialogs, sheets and feedback |
 | [Theming and native widgets](THEMING.md) | Semantic colors, typography, surfaces and theme adapters |
+| [Fields and selects](FIELDS.md) | Editing, counters, suggestions, read-only values and layout choices |
 | [Icons and Material Symbols](ICONS.md) | Optional official SVGs, typed names, fixed axis defaults and selected navigation artwork |
 | [Expressive actions and motion](EXPRESSIVE.md) | Theme defaults, spring schemes, action recipes and reference pins |
 | [Gallery and sample apps](GALLERY.md) | Run and explore the gallery or independent consumer |
@@ -21,6 +27,8 @@ the distributable and work in locally generated rustdoc without a hosted reposit
 ## Development and release
 
 - [Contributing and validation commands](CONTRIBUTING.md)
+- [Modernization checklist and compatibility review](MODERNIZATION.md)
+- [Rendering and menu performance](PERFORMANCE.md)
 - [Visual regression tests](VISUAL_TESTS.md)
 - [Executable component documentation](DOC_MEDIA.md)
 - [Historical validation findings and measurements](VALIDATION.md)
@@ -31,9 +39,8 @@ the distributable and work in locally generated rustdoc without a hosted reposit
 
 ## Detailed design notes
 
-These record implementation decisions and historical milestones. Use the consumer
-guides above for application setup; older milestone completion counts describe
-the state at that time, not current total coverage.
+These record implementation decisions and historical milestones. Use the
+[component comparison](COMPONENTS.md) for current coverage.
 
 | Topic | Notes |
 | --- | --- |

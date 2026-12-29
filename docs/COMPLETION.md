@@ -7,7 +7,7 @@ Current follow-up: [desktop fidelity](DESKTOP_FIDELITY.md) supersedes the histor
 
 The [desktop variants pass](DESKTOP_VARIANTS.md) adds field slots/affixes, dropdown fields, clock/numeric switching, card states, lowered FABs and buffered/multicolor progress.
 
-Latest visual/state corrections and remaining catalog gaps: [FIDELITY.md](FIDELITY.md).
+See [the December review](COMPONENTS.md) for current coverage and gaps.
 
 This pass follows the authorized sequence: adaptive navigation, date/time
 pickers, variants/carousel, then visual and Expressive refinement. It extends the

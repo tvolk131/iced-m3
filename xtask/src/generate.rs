@@ -2,7 +2,7 @@ use crate::{media::*, registry, util::*};
 use anyhow::{Result, ensure};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
 };
@@ -134,7 +134,50 @@ pub fn fragments(repo: &Path, raw: &Path, generated: &Path) -> Result<PathBuf> {
     validate(repo, generated)?;
     Ok(generated.into())
 }
-pub fn stage(repo: &Path, generated: &Path) -> Result<PathBuf> {
+// Cargo's include globs also match local drafts and ignored files. For
+// packaging, intersect both source trees with Git's index. Copy the current
+// contents so a local check still tests edits to tracked files.
+pub(crate) fn copy_sources(
+    repo: &Path,
+    destination: &Path,
+    listing: &str,
+    index: Option<&str>,
+) -> Result<()> {
+    let tracked = index.map(|s| s.split_terminator('\0').collect::<BTreeSet<_>>());
+    let copy = |name: &str| -> Result<()> {
+        if tracked.as_ref().is_some_and(|paths| !paths.contains(name)) {
+            return Ok(());
+        }
+        ensure!(
+            Path::new(name)
+                .components()
+                .all(|part| matches!(part, std::path::Component::Normal(_))),
+            "Invalid package path: {name}"
+        );
+        let source = repo.join(name);
+        ensure!(!source.is_symlink(), "Symlink in package source: {name}");
+        let dest = destination.join(name);
+        fs::create_dir_all(dest.parent().unwrap())?;
+        fs::copy(source, dest)?;
+        Ok(())
+    };
+    for line in listing.lines() {
+        let name = line.replace(std::path::MAIN_SEPARATOR, "/");
+        if repo.join(&name).is_file()
+            && !matches!(name.as_str(), "Cargo.toml.orig" | ".cargo_vcs_info.json")
+            && !name.starts_with("docs/generated/")
+        {
+            copy(&name)?;
+        }
+    }
+    // The optional companion is a separate Cargo package in the workspace.
+    for name in files(&repo.join("crates/material-symbols"))?.keys() {
+        copy(&format!("crates/material-symbols/{name}"))?;
+    }
+    Ok(())
+}
+
+fn stage(repo: &Path, generated: &Path, packaging: bool) -> Result<PathBuf> {
     let destination = repo.join("target/doc-media/stage");
     fresh_dir(&repo.join("target/doc-media"), &destination)?;
     let listing = command(
@@ -144,23 +187,18 @@ pub fn stage(repo: &Path, generated: &Path) -> Result<PathBuf> {
         &[],
         true,
     )?;
-    for line in listing.lines() {
-        if !repo.join(line).is_file()
-            || matches!(line, "Cargo.toml.orig" | ".cargo_vcs_info.json")
-            || line.starts_with("docs/generated/")
-        {
-            continue;
-        }
-        let dest = destination.join(line);
-        fs::create_dir_all(dest.parent().unwrap())?;
-        fs::copy(repo.join(line), dest)?;
-    }
-    // Development staging retains the optional workspace member; Cargo excludes
-    // it from iced-m3's archive and packages it as its own crate.
-    copy_tree(
-        &repo.join("crates/material-symbols"),
-        &destination.join("crates/material-symbols"),
-    )?;
+    let index = packaging
+        .then(|| {
+            command(
+                repo,
+                "git",
+                &["ls-files", "--cached", "-z", "--", "."],
+                &[],
+                true,
+            )
+        })
+        .transpose()?;
+    copy_sources(repo, &destination, &listing, index.as_deref())?;
     copy_tree(generated, &destination.join(GENERATED))?;
     validate(&destination, &destination.join(GENERATED))?;
     Ok(destination)
@@ -198,7 +236,7 @@ pub fn pipeline(repo: &Path, mode: &str) -> Result<()> {
             "Documentation generation is not deterministic"
         );
     }
-    let staged = stage(repo, &generated)?;
+    let staged = stage(repo, &generated, mode != "build")?;
     let target = repo.join("target");
     build_docs(&staged, &target)?;
     if matches!(mode, "check" | "prepare-release") {

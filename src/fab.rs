@@ -9,10 +9,11 @@ pub enum FabSize {
     /// 56px, also called Small in the Expressive extended FAB family.
     #[default]
     Regular,
-    /// 80px with 28px artwork.
-    Medium,
     /// 96px with 36px artwork.
     Large,
+    // Append new sizes to preserve the existing discriminants.
+    /// 80px with 28px artwork.
+    Medium,
 }
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum FabColor {

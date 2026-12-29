@@ -56,13 +56,26 @@ the existing component pages and the 9.8 MB compressed package budget.
   construction, first opening and painting](PERFORMANCE.md#select-popups)
   on software and GPU paths. Check focus, type-ahead, scrolling, dismissals
   and interrupted animations.
-- [ ] **9. Public API and documentation.** Audit consistency and compatibility,
-  refresh examples and release boundaries, and publish a dated coverage matrix
-  with sources, intentional deviations and remaining gaps in the repository.
+- [x] **9. Public API and documentation.** Compare public APIs with beta.6,
+  refresh examples and [upgrade notes](../CHANGELOG.md#upgrading-from-beta6),
+  and document [coverage, differences and sources](COMPONENTS.md).
 
-Checkpoint after step 9 — repeat the conformance review, test the downstream
-consumer and verify the full workspace, visual references and staged docs.
-Releases follow [the separate release process](RELEASING.md).
+**Step 9 checkpoint.** The December 29 review covers the six new and 15
+updated families in Google's Expressive overview. Comparing all-feature
+rustdoc output with `v0.1.0-beta.6` exposed extra lifetime and pinning
+requirements on menus after lazy row construction. Removing those requirements
+lets downstream code keep using borrowed and pinned messages. The
+[independent consumer](https://github.com/tvolk131/iced-m3/blob/master/consumers/desktop/tests/compatibility.rs) checks
+these bounds and both public paths to the custom toolbar. The comparison
+found no removed public paths. Exhaustive matches on `FabSize` need a new
+`Medium` arm. These checks cover selected compatibility risks and cannot
+prove every existing application will compile unchanged.
+
+The workspace tests, consumer builds, visual references and
+[staged documentation checks](DOC_MEDIA.md) exercise the source revision.
+[Open work](ROADMAP.md) includes native accessibility, localization,
+renderer integration and further component refinements. Publishing uses
+the [separate release process](RELEASING.md).
 
 ## Compatibility and evidence
 

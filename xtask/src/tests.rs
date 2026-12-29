@@ -3,6 +3,45 @@ use crate::{media::*, util::*};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use std::{collections::BTreeMap, fs, io::Write};
 
+#[test]
+fn packaging_skips_local_files_in_both_crates_and_stale_generated_docs() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    for name in [
+        "docs/guide with spaces.md",
+        "docs/draft.md",
+        "docs/generated/stale.md",
+        "crates/material-symbols/Cargo.toml",
+        "crates/material-symbols/assets/local.svg",
+    ] {
+        let path = root.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, "working copy").unwrap();
+    }
+    let listing = "docs/guide with spaces.md\ndocs/draft.md\ndocs/generated/stale.md\n";
+    let index =
+        "docs/guide with spaces.md\0docs/generated/stale.md\0crates/material-symbols/Cargo.toml\0";
+    let stage = root.join("package");
+    generate::copy_sources(root, &stage, listing, Some(index)).unwrap();
+    assert_eq!(
+        files(&stage).unwrap().into_keys().collect::<Vec<_>>(),
+        [
+            "crates/material-symbols/Cargo.toml",
+            "docs/guide with spaces.md"
+        ]
+    );
+    assert_eq!(
+        read(&stage.join("docs/guide with spaces.md")).unwrap(),
+        b"working copy"
+    );
+
+    let preview = root.join("preview");
+    generate::copy_sources(root, &preview, listing, None).unwrap();
+    assert!(preview.join("docs/draft.md").exists());
+    assert!(!preview.join("docs/generated/stale.md").exists());
+    assert!(generate::copy_sources(root, &preview, "docs/../docs/draft.md", None).is_err());
+}
+
 fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], payload: &[u8]) {
     out.extend((payload.len() as u32).to_be_bytes());
     out.extend(kind);

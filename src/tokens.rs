@@ -10,8 +10,10 @@ pub mod spacing {
     pub const XL: f32 = 32.0;
     pub const XXL: f32 = 48.0;
 }
-/// Corner radii.
+/// Fixed corner radii. Use [`crate::ShapeScheme`] for theme-aware corners.
 pub mod shape {
+    /// Legacy 4px radius, equal to the default [`crate::ShapeScale::ExtraSmall`].
+    /// The current [`crate::ShapeScale::Small`] defaults to 8px.
     pub const SMALL: f32 = 4.0;
     pub const MEDIUM: f32 = 12.0;
     pub const LARGE: f32 = 16.0;

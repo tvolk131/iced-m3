@@ -30,8 +30,9 @@ Sheet dimensions clamp to their host. Modal side/bottom sheets leave up to 56px
 of outside space on their entrance axis. Tiny windows reduce that margin.
 Content has 24px padding and a vertical scrollbar with a reserved gutter. A
 resize handle replaces the top padding when present. Use `.style(...)` to make
-a list transparent on a different sheet surface. Fields should receive the same surface
-color through `.background(...)` for their floating-label notch.
+a list transparent on a different sheet surface. Outlined fields are already
+transparent. The baseline outline has a gap for its floating label. Use
+`.background(...)` only when the field needs its own fill.
 
 ## Resizing and desktop placement
 
